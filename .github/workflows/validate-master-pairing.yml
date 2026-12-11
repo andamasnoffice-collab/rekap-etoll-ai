@@ -1,0 +1,40 @@
+name: Validate master driver and pairing changes
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [fix/master-driver-pairing-20261211]
+  workflow_dispatch:
+
+jobs:
+  static-validation:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Validate master and pairing safeguards
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re, sys
+
+          html = Path("index.html").read_text(encoding="utf-8")
+          checks = {
+              "master drivers sourced only from master list": "normalizeMasterNames(masterDrivers)" in html and "cards.map(c => c.label" not in html,
+              "master vehicles sourced only from master list": "normalizeMasterNames(masterVehicles)" in html and "cards.map(c => String(c.nopol" not in html,
+              "master loader rejects non-array Firebase data": "harus ARRAY; data OBJECT ditolak" in html,
+              "master save performs read-back verification": "Data yang dibaca kembali tidak sama" in html,
+              "new driver input clears only after verified save": "if (saved === true) setNewDriverName('')" in html,
+              "pairing reads latest Firebase cards": "Gagal membaca kartu terbaru" in html,
+              "pairing rejects non-array cards node": "Firebase /cards bukan ARRAY" in html,
+              "pairing performs read-back verification": "Hasil baca ulang kartu tidak cocok" in html,
+              "writes require authenticated non-anonymous admin": "authUser.isAnonymous === true" in html,
+          }
+          failed = False
+          for name, ok in checks.items():
+              print(("PASS" if ok else "FAIL") + " - " + name)
+              failed |= not ok
+          if failed:
+              sys.exit(1)
+          PY

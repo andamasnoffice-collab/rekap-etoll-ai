@@ -752,35 +752,41 @@
             };
 
             const normalizeMasterNames = values => [...new Set((Array.isArray(values) ? values : []).map(v => String(v || '').trim()).filter(Boolean))].sort((a,b) => a.localeCompare(b, 'id'));
-            const uniqueDriverNames = normalizeMasterNames([...masterDrivers, ...cards.map(c => c.label || '')]);
-            const uniqueVehicles = normalizeMasterNames([...masterVehicles, ...cards.map(c => String(c.nopol || '').toUpperCase())]);
+            // Dropdown master hanya memakai data master Firebase; label/nopol pada kartu bukan master.
+            const uniqueDriverNames = normalizeMasterNames(masterDrivers);
+            const uniqueVehicles = normalizeMasterNames(masterVehicles);
 
             React.useEffect(() => {
                 let active = true;
                 const loadMasterLists = async () => {
                     const pid = String(firebaseProjectId || '').trim();
-                    const readList = async path => {
-                        try {
-                            const response = await fetch(`https://${pid}-default-rtdb.asia-southeast1.firebasedatabase.app/${path}.json`, { cache: 'no-store' });
-                            if (!response.ok) throw new Error(`HTTP ${response.status}`);
-                            const data = await response.json();
-                            if (Array.isArray(data)) return data;
-                            if (data && typeof data === 'object') return Object.values(data);
-                            return [];
-                        } catch (err) { console.warn(`[Master Data] Gagal membaca ${path}:`, err); return []; }
-                    };
                     if (!pid) {
-                        const localDrivers = JSON.parse(safeStorageGet('etoll_master_drivers', '[]') || '[]');
-                        const localVehicles = JSON.parse(safeStorageGet('etoll_master_vehicles', '[]') || '[]');
-                        if (active) { setMasterDrivers(normalizeMasterNames(localDrivers)); setMasterVehicles(normalizeMasterNames(localVehicles)); setMasterListsLoaded(true); }
+                        if (active) {
+                            setMasterListsLoaded(false);
+                            showToastNotification('Firebase belum dikonfigurasi; master driver/kendaraan tidak dapat dimuat.', 'error');
+                        }
                         return;
                     }
-                    const [drivers, vehicles] = await Promise.all([readList('masterDrivers'), readList('masterVehicles')]);
-                    if (active) {
-                        // Firebase adalah sumber otoritatif; cache browser tidak digabungkan.
-                        setMasterDrivers(normalizeMasterNames(drivers));
-                        setMasterVehicles(normalizeMasterNames(vehicles));
+                    const readList = async path => {
+                        const response = await fetch(`https://${pid}-default-rtdb.asia-southeast1.firebasedatabase.app/${path}.json`, { cache: 'no-store', headers: { 'Accept': 'application/json' } });
+                        if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
+                        const data = await response.json();
+                        if (data === null) return [];
+                        if (!Array.isArray(data)) throw new Error(`${path} harus ARRAY; data OBJECT ditolak agar daftar tidak berubah bentuk.`);
+                        return normalizeMasterNames(data);
+                    };
+                    try {
+                        const [drivers, vehicles] = await Promise.all([readList('masterDrivers'), readList('masterVehicles')]);
+                        if (!active) return;
+                        setMasterDrivers(drivers);
+                        setMasterVehicles(vehicles);
                         setMasterListsLoaded(true);
+                    } catch (err) {
+                        console.error('[Master Data] Gagal memuat master dari Firebase:', err);
+                        if (active) {
+                            setMasterListsLoaded(false);
+                            showToastNotification(`Master driver/kendaraan gagal dimuat: ${err.message || err}`, 'error');
+                        }
                     }
                 };
                 loadMasterLists();
@@ -788,33 +794,45 @@
             }, [firebaseProjectId]);
 
             const saveMasterList = async (kind, values) => {
-                if (!isAdminMode) { showToastNotification('Login Admin diperlukan untuk mengubah master data.', 'error'); return false; }
+                if (!isAdminMode || !authUser || authUser.isAnonymous === true) { showToastNotification('Login Firebase Admin diperlukan untuk mengubah master data.', 'error'); return false; }
                 const key = kind === 'driver' ? 'etoll_master_drivers' : 'etoll_master_vehicles';
                 const path = kind === 'driver' ? 'masterDrivers' : 'masterVehicles';
                 const normalized = normalizeMasterNames(values);
                 if (!firebaseProjectId) { showToastNotification('Firebase belum dikonfigurasi; master data tidak diubah.', 'error'); return false; }
-                const saved = await pushToCloud(path, normalized);
-                if (saved !== true) { showToastNotification('Master data gagal disimpan ke Firebase. Data lokal dipertahankan.', 'error'); return false; }
-                if (kind === 'driver') setMasterDrivers(normalized); else setMasterVehicles(normalized);
-                safeStorageSet(key, JSON.stringify(normalized));
-                showToastNotification(kind === 'driver' ? 'Master driver berhasil disimpan di Firebase.' : 'Master kendaraan berhasil disimpan di Firebase.', 'success');
-                return true;
+                try {
+                    const saved = await pushToCloud(path, normalized);
+                    if (saved !== true) return false;
+                    const verifyResponse = await fetch(`https://${firebaseProjectId.trim()}-default-rtdb.asia-southeast1.firebasedatabase.app/${path}.json`, { cache: 'no-store' });
+                    if (!verifyResponse.ok) throw new Error(`Verifikasi Firebase HTTP ${verifyResponse.status}`);
+                    const verifiedData = await verifyResponse.json();
+                    if (!Array.isArray(verifiedData) || JSON.stringify(normalizeMasterNames(verifiedData)) !== JSON.stringify(normalized)) {
+                        throw new Error('Data yang dibaca kembali tidak sama dengan data yang dikirim.');
+                    }
+                    if (kind === 'driver') setMasterDrivers(normalized); else setMasterVehicles(normalized);
+                    safeStorageSet(key, JSON.stringify(normalized));
+                    showToastNotification(kind === 'driver' ? 'Master driver tersimpan dan terverifikasi di Firebase.' : 'Master kendaraan tersimpan dan terverifikasi di Firebase.', 'success');
+                    return true;
+                } catch (err) {
+                    console.error('[Master Data] Simpan/verifikasi gagal:', err);
+                    showToastNotification(`Master ${kind} gagal disimpan: ${err.message || err}`, 'error');
+                    return false;
+                }
             };
             const addMasterDriver = async e => {
                 e.preventDefault();
                 const name = newDriverName.trim();
                 if (!name) return;
                 if (uniqueDriverNames.some(x => x.toLowerCase() === name.toLowerCase())) { showToastNotification('Nama driver sudah terdaftar.', 'error'); return; }
-                await saveMasterList('driver', [...masterDrivers, name]);
-                setNewDriverName('');
+                const saved = await saveMasterList('driver', [...masterDrivers, name]);
+                if (saved === true) setNewDriverName('');
             };
             const addMasterVehicle = async e => {
                 e.preventDefault();
                 const plate = newVehiclePlate.trim().toUpperCase().replace(/\s+/g, ' ');
                 if (!plate) return;
                 if (uniqueVehicles.some(x => x.toUpperCase() === plate)) { showToastNotification('Nomor polisi sudah terdaftar.', 'error'); return; }
-                await saveMasterList('vehicle', [...masterVehicles, plate]);
-                setNewVehiclePlate('');
+                const saved = await saveMasterList('vehicle', [...masterVehicles, plate]);
+                if (saved === true) setNewVehiclePlate('');
             };
 
             // CRUD master driver dan kendaraan. Perubahan nama/plat ikut memperbarui relasi kartu.
@@ -859,28 +877,41 @@
             };
 
             const saveCardAssignment = async (cardId, field, value) => {
-                if (!isAdminMode) { showToastNotification('Login Admin diperlukan untuk mengubah pasangan kartu.', 'error'); return false; }
-                if (field === 'nopol' && value) {
-                    const selectedPlate = normalizePlate(value);
-                    const alreadyAssigned = cards.some(card => card.id !== cardId && normalizePlate(card.nopol) === selectedPlate);
-                    if (alreadyAssigned) {
-                        showToastNotification(`Nopol ${selectedPlate} sudah digunakan pada kartu lain. Pilih nopol yang belum digunakan.`, 'error');
-                        return;
+                if (!isAdminMode || !authUser || authUser.isAnonymous === true) { showToastNotification('Login Firebase Admin diperlukan untuk mengubah pasangan kartu.', 'error'); return false; }
+                if (!['label', 'nopol'].includes(field)) return false;
+                try {
+                    // Ambil snapshot terbaru dari Firebase sebelum mengubah relasi agar state React yang
+                    // tertinggal tidak menimpa perubahan kartu lain yang baru saja disimpan.
+                    const url = `https://${firebaseProjectId.trim()}-default-rtdb.asia-southeast1.firebasedatabase.app/cards.json`;
+                    const response = await fetch(url, { cache: 'no-store', headers: { 'Accept': 'application/json' } });
+                    if (!response.ok) throw new Error(`Gagal membaca kartu terbaru: HTTP ${response.status}`);
+                    const latest = await response.json();
+                    if (!Array.isArray(latest)) throw new Error('Firebase /cards bukan ARRAY Cloudflare; perubahan dibatalkan.');
+                    const updated = latest.map(card => String(card?.id) === String(cardId)
+                        ? { ...card, [field]: field === 'nopol' ? normalizePlate(value) : String(value || '').trim() }
+                        : card);
+                    if (!updated.some(card => String(card?.id) === String(cardId))) throw new Error('Kartu tidak ditemukan pada data terbaru Firebase.');
+                    if (field === 'nopol' && value) {
+                        const selectedPlate = normalizePlate(value);
+                        if (updated.some(card => String(card.id) !== String(cardId) && normalizePlate(card.nopol) === selectedPlate)) {
+                            throw new Error(`Nopol ${selectedPlate} sudah digunakan pada kartu lain.`);
+                        }
                     }
-                }
-                const previousCards = cards;
-                const updated = cards.map(card => card.id === cardId
-                    ? { ...card, [field]: field === 'nopol' ? normalizePlate(value) : value }
-                    : card);
-                setCards(updated);
-                const saved = await pushToCloud('cards', updated);
-                if (saved !== true) {
-                    setCards(previousCards);
-                    showToastNotification('Perubahan kartu belum dikonfirmasi Firebase; data lokal dipulihkan.', 'error');
+                    const saved = await pushToCloud('cards', updated);
+                    if (saved !== true) throw new Error('Firebase belum mengonfirmasi penyimpanan.');
+                    const verifyResponse = await fetch(url, { cache: 'no-store' });
+                    if (!verifyResponse.ok) throw new Error(`Verifikasi kartu HTTP ${verifyResponse.status}`);
+                    const verified = await verifyResponse.json();
+                    if (!Array.isArray(verified) || JSON.stringify(verified) !== JSON.stringify(updated)) throw new Error('Hasil baca ulang kartu tidak cocok dengan perubahan.');
+                    setCards(updated);
+                    safeStorageSet('etoll_cards', JSON.stringify(updated));
+                    showToastNotification('Pasangan driver/kendaraan berhasil disimpan dan diverifikasi Firebase.', 'success');
+                    return true;
+                } catch (err) {
+                    console.error('[Pairing] Gagal menyimpan pasangan:', err);
+                    showToastNotification(`Perubahan pasangan dibatalkan: ${err.message || err}`, 'error');
                     return false;
                 }
-                showToastNotification('Perubahan kartu berhasil disimpan di Firebase.', 'success');
-                return true;
             };
 
             return (
@@ -948,8 +979,8 @@
                                                 const vehicleCount = cards.filter(c => String(c.nopol || '').trim().toUpperCase() === String(card.nopol || '').trim().toUpperCase()).length;
                                                 return <tr key={`assign-${card.id}`} className="border-b border-slate-800/70">
                                                     <td className="p-2"><div className="font-mono font-bold text-white">…{String(card.number || '').replace(/\D/g,'').slice(-4)}</div><div className="text-[9px] text-slate-500">{card.bank || 'e-Toll'}</div></td>
-                                                    <td className="p-2"><select aria-label={`Driver kartu ${card.number}`} value={card.label || ''} onChange={e => saveCardAssignment(card.id, 'label', e.target.value)} className="w-full min-w-[180px] p-2 rounded-lg bg-slate-900 border border-slate-700 text-white"><option value="">-- Pilih driver --</option>{uniqueDriverNames.map(name => <option key={name} value={name}>{name}</option>)}</select></td>
-                                                    <td className="p-2"><select aria-label={`Kendaraan kartu ${card.number}`} value={card.nopol || ''} onChange={e => saveCardAssignment(card.id, 'nopol', e.target.value)} className="w-full min-w-[140px] p-2 rounded-lg bg-slate-900 border border-slate-700 text-amber-200"><option value="">-- Pilih kendaraan --</option>{availableVehiclesForCard(card).map(nopol => <option key={nopol} value={nopol}>{nopol}</option>)}</select></td>
+                                                    <td className="p-2"><select aria-label={`Driver kartu ${card.number}`} value={card.label || ''} onChange={e => saveCardAssignment(card.id, 'label', e.target.value)} className="w-full min-w-[180px] p-2 rounded-lg bg-slate-900 border border-slate-700 text-white"><option value="">-- Pilih driver --</option>{card.label && !uniqueDriverNames.includes(card.label) && <option value={card.label}>{card.label} (belum di master)</option>}{uniqueDriverNames.map(name => <option key={name} value={name}>{name}</option>)}</select></td>
+                                                    <td className="p-2"><select aria-label={`Kendaraan kartu ${card.number}`} value={card.nopol || ''} onChange={e => saveCardAssignment(card.id, 'nopol', e.target.value)} className="w-full min-w-[140px] p-2 rounded-lg bg-slate-900 border border-slate-700 text-amber-200"><option value="">-- Pilih kendaraan --</option>{card.nopol && !uniqueVehicles.includes(normalizePlate(card.nopol)) && <option value={card.nopol}>{card.nopol} (belum di master)</option>}{availableVehiclesForCard(card).map(nopol => <option key={nopol} value={nopol}>{nopol}</option>)}</select></td>
                                                     <td className="p-2">{count > 1 ? <span className="text-amber-300 font-bold">⚠ {count} kartu untuk driver</span> : <span className="text-emerald-300">1 kartu</span>}{vehicleCount > 1 && <div className="text-sky-300 mt-1">{vehicleCount} kartu pada kendaraan</div>}</td>
                                                 </tr>;
                                             })}</tbody>
