@@ -2679,8 +2679,8 @@
                 return rows.map(card => {
                     if (!card || typeof card !== 'object' || Array.isArray(card)) throw new Error('Elemen master kartu tidak valid.');
                     const id = String(card.id || '').trim();
-                    const number = String(card.number || '').replace(/\\D/g, '');
-                    if (!/^card-\\d{4}-\\d+$/.test(id)) throw new Error('ID kartu harus mengikuti format Cloudflare.');
+                    const number = String(card.number || '').replace(/\D/g, '');
+                    if (!/^card-\d{4}-\d+$/.test(id)) throw new Error('ID kartu harus mengikuti format Cloudflare.');
                     if (number.length !== 16) throw new Error('Nomor kartu harus 16 digit.');
                     if (ids.has(id) || numbers.has(number)) throw new Error('ID atau nomor kartu duplikat.');
                     ids.add(id); numbers.add(number);
@@ -2762,7 +2762,7 @@
                         }
 
                         newCardsToAdd.push({
-                            id: `card-${String(tx.etollNumber || '').replace(/\\D/g, '').slice(-4)}-${Date.now()}`,
+                            id: `card-${String(tx.etollNumber || '').replace(/\D/g, '').slice(-4)}-${Date.now()}`,
                             label: driverName,
                             nopol: nopol,
                             number: formatCardNumber(tx.etollNumber),
@@ -2873,8 +2873,8 @@
                             const cloudCards = data.filter(card => {
                                 if (!card || typeof card !== 'object' || Array.isArray(card)) return false;
                                 const id = String(card.id || '').trim();
-                                const number = String(card.number || '').replace(/\\D/g, '');
-                                if (!/^card-\\d{4}-\\d+$/.test(id) || number.length !== 16 || ids.has(id) || numbers.has(number)) return false;
+                                const number = String(card.number || '').replace(/\D/g, '');
+                                if (!/^card-\d{4}-\d+$/.test(id) || number.length !== 16 || ids.has(id) || numbers.has(number)) return false;
                                 ids.add(id); numbers.add(number); return true;
                             });
                             if (cloudCards.length !== data.filter(Boolean).length) throw new Error('Master /cards mengandung data tidak valid atau duplikat.');
@@ -3001,7 +3001,7 @@
 
                 const detected = detectBankFromCardNumber(formattedNum, newCardData.merchant || newCardData.label);
                 const newCard = {
-                    id: 'card-' + Date.now(),
+                    id: `card-${cleanNum.slice(-4)}-${Date.now()}`,
                     label: newCardData.label || `${detected.label} (${cleanNum.slice(-4) || 'e-Toll'})`,
                     nopol: (newCardData.nopol || 'AD 1214 XU').toUpperCase(),
                     number: formattedNum,
@@ -4098,7 +4098,7 @@
                                                                                 } else {
                                                                                     const detected = detectBankFromCardNumber(item.number);
                                                                                     updated = [...prev, {
-                                                                                        id: 'card-' + Date.now(),
+                                                                                        id: `card-${String(item.number || '').replace(/\D/g, '').slice(-4)}-${Date.now()}`,
                                                                                         label: val,
                                                                                         nopol: item.nopol || 'AD 1060 XA',
                                                                                         number: item.number,
@@ -4129,7 +4129,7 @@
                                                                                 } else {
                                                                                     const detected = detectBankFromCardNumber(item.number);
                                                                                     updated = [...prev, {
-                                                                                        id: 'card-' + Date.now(),
+                                                                                        id: `card-${String(item.number || '').replace(/\D/g, '').slice(-4)}-${Date.now()}`,
                                                                                         label: item.label,
                                                                                         nopol: val,
                                                                                         number: item.number,
