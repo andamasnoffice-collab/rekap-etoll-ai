@@ -2680,7 +2680,7 @@
                     if (!card || typeof card !== 'object' || Array.isArray(card)) throw new Error('Elemen master kartu tidak valid.');
                     const id = String(card.id || '').trim();
                     const number = String(card.number || '').replace(/\D/g, '');
-                    if (!/^card-\d{4}-\d+$/.test(id)) throw new Error('ID kartu harus mengikuti format Cloudflare.');
+                    if (!id || /[.#$\[\]\/]/.test(id)) throw new Error('ID kartu tidak valid.');
                     if (number.length !== 16) throw new Error('Nomor kartu harus 16 digit.');
                     if (ids.has(id) || numbers.has(number)) throw new Error('ID atau nomor kartu duplikat.');
                     ids.add(id); numbers.add(number);
@@ -2874,7 +2874,7 @@
                                 if (!card || typeof card !== 'object' || Array.isArray(card)) return false;
                                 const id = String(card.id || '').trim();
                                 const number = String(card.number || '').replace(/\D/g, '');
-                                if (!/^card-\d{4}-\d+$/.test(id) || number.length !== 16 || ids.has(id) || numbers.has(number)) return false;
+                                if (!id || number.length !== 16 || ids.has(id) || numbers.has(number)) return false;
                                 ids.add(id); numbers.add(number); return true;
                             });
                             if (cloudCards.length !== data.filter(Boolean).length) throw new Error('Master /cards mengandung data tidak valid atau duplikat.');
