@@ -2673,6 +2673,19 @@
                 return false;
             };
 
+            const serializeCardsAsObject = (rows) => {
+                if (!Array.isArray(rows)) throw new Error('Master kartu harus berupa daftar kartu di aplikasi.');
+                const result = {};
+                rows.forEach(card => {
+                    if (!card || typeof card !== 'object') return;
+                    const id = String(card.id || '').trim();
+                    if (!id || /[.#$\[\]\/]/.test(id)) throw new Error('Setiap kartu wajib memiliki ID permanen Firebase yang valid.');
+                    if (Object.prototype.hasOwnProperty.call(result, id)) throw new Error('ID kartu duplikat: ' + id);
+                    result[id] = { ...card, id };
+                });
+                return result;
+            };
+
             const pushToCloud = async (path, data) => {
                 if (!isAdminMode || !authUser || authUser.isAnonymous === true) {
                     setSyncStatus({ state: 'error', msg: 'Akses tulis ditolak: login Firebase Admin diperlukan.' });
@@ -2691,11 +2704,12 @@
                     // Jangan membatalkan PUT dengan AbortController: pada beberapa koneksi
                     // browser lokal, request dibatalkan sebelum Firebase mengembalikan respons.
                     const url = `https://${targetPid}-default-rtdb.asia-southeast1.firebasedatabase.app/${safePath}.json`;
-                    console.info('[Firebase] Menyimpan', path);
+                    const payload = safePath === 'cards' ? serializeCardsAsObject(data) : data;
+                    console.info('[Firebase] Menyimpan', path, safePath === 'cards' ? '(format OBJECT by ID)' : '');
                     const response = await fetch(url, {
                         method: 'PUT',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify(data),
+                        body: JSON.stringify(payload),
                         cache: 'no-store'
                     });
                     if (!response.ok) {
@@ -2852,11 +2866,19 @@
                         const data = result.value;
                         if (path === 'spjProfile' && data) setSpjProfile(prev => ({ ...prev, ...data }));
                         if (path === 'cards') {
-                            const cloudCards = Array.isArray(data) ? data.filter(Boolean) :
+                            const legacyArray = Array.isArray(data);
+                            const cloudCards = legacyArray ? data.filter(Boolean) :
                                 (data && typeof data === 'object' ? Object.entries(data)
                                     .filter(([, value]) => value && typeof value === 'object')
-                                    .map(([key, value]) => ({ id: key, ...value })) : []);
+                                    .map(([key, value]) => ({ ...value, id: key })) : []);
                             setCards(cloudCards);
+                            // Migrasi satu kali: setelah Admin terautentikasi, ubah node cards lama
+                            // dari ARRAY menjadi OBJECT keyed-by-ID. Histori/transaksi tidak disentuh.
+                            if (legacyArray && isAdminMode && authUser && authUser.isAnonymous !== true) {
+                                pushToCloud('cards', cloudCards).then(ok => {
+                                    if (ok === true) console.info('[Firebase] Migrasi master kartu ARRAY -> OBJECT terkonfirmasi.');
+                                }).catch(error => console.error('[Firebase] Migrasi master kartu gagal:', error));
+                            }
                         }
                         if (path === 'monthlyDeposits') setMonthlyDeposits(data && typeof data === 'object' ? data : {});
                     });
