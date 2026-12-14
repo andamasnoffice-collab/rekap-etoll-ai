@@ -2531,6 +2531,10 @@
             const [authClaims, setAuthClaims] = React.useState({});
             const [adminPassError, setAdminPassError] = React.useState('');
             const [selectedMonth, setSelectedMonth] = React.useState(currentYearMonth);
+            const [backupBusy, setBackupBusy] = React.useState(false);
+            const [restoreFile, setRestoreFile] = React.useState(null);
+            const [restorePreview, setRestorePreview] = React.useState(null);
+
             const [analyticsViewMode, setAnalyticsViewMode] = React.useState('DRIVER'); // 'DRIVER', 'BANK', 'TIMELINE'
             const [selectedCardFilter, setSelectedCardFilter] = React.useState('ALL');
             const [searchQuery, setSearchQuery] = React.useState('');
@@ -2588,7 +2592,7 @@
                 if (authUser && authUser.isAnonymous !== true) {
                     await window.rekaptollAuth.signOut();
                     setIsAdminMode(false);
-                    if (['monthly_recap', 'cloud_config', 'master_data'].includes(activeTab)) setActiveTab('dashboard');
+                    if (['monthly_recap', 'cloud_config', 'master_data', 'backup_restore'].includes(activeTab)) setActiveTab('dashboard');
                     showToastNotification('Keluar dari akun RekapToll.', 'info');
                     return;
                 }
@@ -3065,6 +3069,120 @@
                 return false;
             };
 
+
+            // Backup/restore memakai snapshot root Firebase agar seluruh node produksi ikut tersimpan.
+            // Tidak mengubah skema ARRAY/OBJECT dan tidak menggunakan cache browser.
+            const stableJsonStringify = (value) => {
+                if (Array.isArray(value)) return '[' + value.map(stableJsonStringify).join(',') + ']';
+                if (value && typeof value === 'object') {
+                    return '{' + Object.keys(value).sort().map(key => JSON.stringify(key) + ':' + stableJsonStringify(value[key])).join(',') + '}';
+                }
+                return JSON.stringify(value);
+            };
+            const downloadJsonFile = (payload, fileName) => {
+                const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const anchor = document.createElement('a');
+                anchor.href = url; anchor.download = fileName;
+                document.body.appendChild(anchor); anchor.click(); anchor.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 1500);
+            };
+            const readFirebaseRootForBackup = async () => {
+                if (!authUser || authUser.isAnonymous === true || !isAdminMode || authClaims.admin !== true)
+                    throw new Error('Backup lengkap hanya dapat dilakukan oleh akun Admin Firebase.');
+                const base = `https://${firebaseProjectId}-default-rtdb.asia-southeast1.firebasedatabase.app`;
+                const response = await fetch(`${base}/.json`, { method: 'GET', cache: 'no-store', headers: { 'Accept': 'application/json' } });
+                if (!response.ok) throw new Error(`Gagal membaca Firebase (HTTP ${response.status}).`);
+                const data = await response.json();
+                if (!data || typeof data !== 'object' || Array.isArray(data))
+                    throw new Error('Struktur database kosong atau tidak valid; file backup tidak dibuat.');
+                return data;
+            };
+            const handleDownloadBackup = async () => {
+                setBackupBusy(true);
+                try {
+                    const data = await readFirebaseRootForBackup();
+                    const backup = {
+                        format: 'rekaptoll-firebase-backup',
+                        version: 1,
+                        projectId: firebaseProjectId,
+                        createdAt: new Date().toISOString(),
+                        scope: 'complete-realtime-database-root',
+                        data
+                    };
+                    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+                    downloadJsonFile(backup, `rekaptoll-backup-${stamp}.json`);
+                    showToastNotification('Backup JSON berhasil dibuat dari data Firebase.', 'success');
+                } catch (error) {
+                    showToastNotification(`Backup gagal: ${error.message || error}`, 'error');
+                } finally { setBackupBusy(false); }
+            };
+            const handleSelectRestoreFile = async (event) => {
+                const file = event.target.files && event.target.files[0];
+                setRestoreFile(null); setRestorePreview(null);
+                if (!file) return;
+                try {
+                    if (!/\.json$/i.test(file.name)) throw new Error('Pilih file berekstensi .json.');
+                    if (file.size > 50 * 1024 * 1024) throw new Error('Ukuran file melebihi batas 50 MB.');
+                    const parsed = JSON.parse(await file.text());
+                    if (!parsed || parsed.format !== 'rekaptoll-firebase-backup' || parsed.version !== 1)
+                        throw new Error('Format backup RekapToll tidak dikenali.');
+                    if (parsed.projectId !== firebaseProjectId)
+                        throw new Error('Backup berasal dari proyek Firebase yang berbeda. Pemulihan dibatalkan.');
+                    const data = parsed.data;
+                    if (!data || typeof data !== 'object' || Array.isArray(data) ||
+                        !Object.keys(data).some(key => ['transactionsByMonth','cards','monthlyDeposits','spjProfile'].includes(key)))
+                        throw new Error('Isi backup tidak memiliki struktur data RekapToll yang valid.');
+                    if (!data.transactionsByMonth || typeof data.transactionsByMonth !== 'object' || Array.isArray(data.transactionsByMonth))
+                        throw new Error('Node transactionsByMonth tidak ditemukan atau tidak valid.');
+                    setRestoreFile({ name: file.name, data, createdAt: parsed.createdAt || null });
+                    setRestorePreview({
+                        months: Object.keys(data.transactionsByMonth).filter(key => /^\d{4}-\d{2}$/.test(key)).length,
+                        cards: Array.isArray(data.cards) ? data.cards.length : (data.cards && typeof data.cards === 'object' ? Object.keys(data.cards).length : 0),
+                        nodes: Object.keys(data).length
+                    });
+                    showToastNotification('File backup valid. Belum ada data Firebase yang diubah.', 'success');
+                } catch (error) {
+                    showToastNotification(`File backup ditolak: ${error.message || error}`, 'error');
+                } finally { event.target.value = ''; }
+            };
+            const handleRestoreBackup = async () => {
+                if (!restoreFile || backupBusy) return;
+                if (!authUser || authUser.isAnonymous === true || !isAdminMode || authClaims.admin !== true) {
+                    showToastNotification('Pemulihan hanya dapat dilakukan oleh akun Admin Firebase.', 'error'); return;
+                }
+                const confirmed = window.confirm('PERINGATAN: Pemulihan akan MENGGANTI seluruh isi database Firebase dengan isi file backup. Sistem akan mengunduh backup kondisi database saat ini terlebih dahulu. Lanjutkan?');
+                if (!confirmed) return;
+                setBackupBusy(true);
+                try {
+                    const currentData = await readFirebaseRootForBackup();
+                    const safetyBackup = {
+                        format: 'rekaptoll-firebase-backup', version: 1, projectId: firebaseProjectId,
+                        createdAt: new Date().toISOString(), scope: 'complete-realtime-database-root',
+                        data: currentData
+                    };
+                    downloadJsonFile(safetyBackup, `rekaptoll-pre-restore-safety-${new Date().toISOString().replace(/[:.]/g, '-')}.json`);
+                    const base = `https://${firebaseProjectId}-default-rtdb.asia-southeast1.firebasedatabase.app`;
+                    const write = await fetch(`${base}/.json`, {
+                        method: 'PUT', cache: 'no-store',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(restoreFile.data)
+                    });
+                    if (!write.ok) throw new Error(`Firebase menolak pemulihan (HTTP ${write.status}).`);
+                    await write.json();
+                    const verifyResponse = await fetch(`${base}/.json`, { cache: 'no-store', headers: { 'Accept': 'application/json' } });
+                    if (!verifyResponse.ok) throw new Error(`Data ditulis, tetapi verifikasi baca gagal (HTTP ${verifyResponse.status}). Jangan ulangi pemulihan sebelum memeriksa Firebase.`);
+                    const verified = await verifyResponse.json();
+                    if (stableJsonStringify(verified) !== stableJsonStringify(restoreFile.data))
+                        throw new Error('Verifikasi berbeda dari file backup. Periksa database dan file safety backup sebelum tindakan berikutnya.');
+                    setRestoreFile(null); setRestorePreview(null);
+                    await fetchCloudData(null, 'ALL');
+                    showToastNotification('Pemulihan selesai dan hasilnya terverifikasi di Firebase.', 'success');
+                } catch (error) {
+                    showToastNotification(`Pemulihan tidak dapat dipastikan berhasil: ${error.message || error}`, 'error');
+                } finally { setBackupBusy(false); }
+            };
+
             const handleExportExcel = () => {
                 const currentDeposit = depositAvailable;
                 const totalSpent = monthlyTransactions.reduce((s, t) => s + Number(t.amount || 0), 0);
@@ -3381,6 +3499,9 @@
                                     </button>
                                     <button onClick={() => handleAdminTab('cloud_config')} className={`py-3 px-4 text-xs font-bold border-b-2 flex items-center gap-2 whitespace-nowrap transition ${activeTab === 'cloud_config' ? 'border-brand-500 text-brand-400 bg-brand-500/10' : 'border-transparent text-slate-400 hover:text-slate-200'}`}>
                                         <i className="fa-solid fa-cloud text-sky-400"></i> Integrasi Bot & Drive
+                                    </button>
+                                    <button onClick={() => handleAdminTab('backup_restore')} className={`py-3 px-4 text-xs font-bold border-b-2 flex items-center gap-2 whitespace-nowrap transition ${activeTab === 'backup_restore' ? 'border-emerald-500 text-emerald-400 bg-emerald-500/10' : 'border-transparent text-slate-400 hover:text-slate-200'}`}>
+                                        <i className="fa-solid fa-shield-halved text-emerald-400"></i> Backup JSON
                                     </button>
                                     <button onClick={() => handleAdminTab('master_data')} className={`py-3 px-4 text-xs font-bold border-b-2 flex items-center gap-2 whitespace-nowrap transition ${activeTab === 'master_data' ? 'border-rose-500 text-rose-400 bg-rose-500/10' : 'border-transparent text-slate-400 hover:text-slate-200'}`}>
                                         <i className="fa-solid fa-database text-rose-400"></i> Master Data
@@ -4472,6 +4593,34 @@
                                     </div>
                                 </div>
                             </div>
+                        )}
+
+                        {activeTab === 'backup_restore' && isAdminMode && (
+                            <section className="max-w-5xl mx-auto p-4 sm:p-6 space-y-5">
+                                <div className="p-5 rounded-2xl border border-emerald-700/50 bg-slate-900/80">
+                                    <h2 className="text-lg font-black text-emerald-300 flex items-center gap-2"><i className="fa-solid fa-shield-halved"></i> Backup & Pemulihan Database JSON</h2>
+                                    <p className="text-sm text-slate-300 mt-2">Menyimpan seluruh isi Firebase Realtime Database ke komputer dalam satu file JSON. Struktur data saat ini dipertahankan; fitur ini tidak melakukan migrasi ARRAY/OBJECT.</p>
+                                    <div className="mt-4 flex flex-wrap gap-3">
+                                        <button onClick={handleDownloadBackup} disabled={backupBusy} className="px-4 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-sm font-bold"><i className="fa-solid fa-download mr-2"></i>{backupBusy ? 'Memproses…' : 'Download Backup JSON'}</button>
+                                    </div>
+                                    <p className="text-xs text-slate-400 mt-3">Backup membaca langsung root Firebase dengan autentikasi Admin, bukan data cache browser. Simpan file hasil unduhan di hard drive dan media cadangan lain.</p>
+                                </div>
+                                <div className="p-5 rounded-2xl border border-amber-700/50 bg-slate-900/80 space-y-3">
+                                    <h3 className="text-base font-black text-amber-300"><i className="fa-solid fa-file-arrow-up mr-2"></i>Upload & Pulihkan Backup JSON</h3>
+                                    <p className="text-sm text-slate-300">Pilih file backup RekapToll yang sebelumnya diunduh. File akan diperiksa terlebih dahulu. Tidak ada data yang diubah saat memilih atau memvalidasi file.</p>
+                                    <input type="file" accept=".json,application/json" onChange={handleSelectRestoreFile} className="block w-full text-sm text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-700 file:px-4 file:py-2 file:text-white" />
+                                    {restoreFile && restorePreview && (
+                                        <div className="p-3 rounded-xl border border-slate-700 bg-slate-950/70 text-sm space-y-1">
+                                            <p className="font-bold text-emerald-300">File valid: {restoreFile.name}</p>
+                                            <p className="text-slate-300">Node database: {restorePreview.nodes} · Bulan transaksi: {restorePreview.months} · Kartu: {restorePreview.cards}</p>
+                                            <p className="text-xs text-slate-400">Waktu backup: {restoreFile.createdAt || 'Tidak tercatat'}</p>
+                                            <p className="text-xs text-rose-300 font-bold">PERINGATAN: Pemulihan mengganti seluruh isi database Firebase, bukan menggabungkan data.</p>
+                                            <button onClick={handleRestoreBackup} disabled={backupBusy} className="mt-2 px-4 py-2.5 rounded-xl bg-rose-700 hover:bg-rose-600 disabled:opacity-50 text-white text-sm font-bold">{backupBusy ? 'Memproses…' : 'Pulihkan Database dari JSON'}</button>
+                                            <button onClick={() => { setRestoreFile(null); setRestorePreview(null); }} disabled={backupBusy} className="ml-2 px-4 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-sm font-bold">Batalkan</button>
+                                        </div>
+                                    )}
+                                </div>
+                            </section>
                         )}
 
                         {activeTab === 'master_data' && (
