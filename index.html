@@ -2921,7 +2921,7 @@
                         ]);
                         const isObjectNode = value => value === null || (typeof value === 'object' && !Array.isArray(value));
                         if (!isObjectNode(txKeys) || !isObjectNode(deposits) || !isObjectNode(historyKeys)) throw new Error('Node ledger kasbon harus berformat OBJECT Firebase.');
-                        const isMonth = value => /^\\d{4}-\\d{2}$/.test(value);
+                        const isMonth = value => /^\d{4}-\d{2}$/.test(value);
                         const months = [...new Set([
                             ...Object.keys(txKeys || {}), ...Object.keys(deposits || {}),
                             ...Object.keys(historyKeys || {}), ...cloudMonthKeys
@@ -3569,8 +3569,8 @@
             const depositLedgerMonths = Array.from(new Set([
                 ...Object.keys(monthlyDeposits || {}),
                 ...Object.keys(monthlyDepositHistory || {}),
-                ...(transactions || []).map(t => String(t.date || '').slice(0,7)).filter(m => /^\\d{4}-\\d{2}$/.test(m))
-            ])).filter(m => /^\\d{4}-\\d{2}$/.test(m)).sort();
+                ...(transactions || []).map(t => String(t.date || '').slice(0,7)).filter(m => /^\d{4}-\d{2}$/.test(m))
+            ])).filter(m => /^\d{4}-\d{2}$/.test(m)).sort();
             const getMonthDeposit = month => {
                 const entries = monthlyDepositHistory[month] || [];
                 return entries.length
