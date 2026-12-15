@@ -2407,6 +2407,7 @@
             const [kasbonOpeningBalance, setKasbonOpeningBalance] = React.useState(0);
             const [kasbonBackfillBusy, setKasbonBackfillBusy] = React.useState(false);
             const [kasbonBackfillProgress, setKasbonBackfillProgress] = React.useState('');
+            const [kasbonDataMonth, setKasbonDataMonth] = React.useState('');
 
             const [dailyUsage, setDailyUsage] = React.useState(() => {
                 const today = getLocalDateString();
@@ -2809,6 +2810,7 @@
                     return await response.json();
                 };
 
+                setKasbonDataMonth('');
                 console.info('[Firebase] Memuat data resmi:', requestedMonth);
                 setSyncStatus({ state: 'connecting', msg: `Menghubungkan ke Firebase ${targetPid}…` });
 
@@ -2888,6 +2890,7 @@
                         setMonthlyDepositHistory(prev => ({ ...prev, [historyMonths[index]]: history }));
                     });
 
+                    setKasbonDataMonth(requestedMonth === 'ALL' ? currentMonth : requestedMonth);
                     setSyncStatus({
                         state: 'success',
                         msg: `Database TERHUBUNG — ${monthly.length} transaksi dibaca dari Firebase (${requestedMonth}).`
@@ -3630,7 +3633,7 @@
             const depositBalance = depositAvailable - totalLedgerSpent;
 
             React.useEffect(() => {
-                if (kasbonLedgerStatus !== 'ready' || !isAdminMode || !authUser || authUser.isAnonymous === true) return;
+                if (kasbonLedgerStatus !== 'ready' || kasbonDataMonth !== kasbonCalculationMonth || !isAdminMode || !authUser || authUser.isAnonymous === true) return;
                 if (!/^\\d{4}-\\d{2}$/.test(kasbonCalculationMonth || '')) return;
                 const summary = {
                     month: kasbonCalculationMonth,
@@ -3649,7 +3652,7 @@
                 pushToCloud(`kasbonMonthlyBalances/${kasbonCalculationMonth}`, summary).then(ok => {
                     if (!ok) safeStorageSet(storageKey, '');
                 });
-            }, [kasbonLedgerStatus, isAdminMode, authUser, kasbonCalculationMonth, kasbonOpeningBalance, activeDeposit, kasbonCurrentMonthSpent, depositBalance, kasbonCurrentMonthTransactions.length]);
+            }, [kasbonLedgerStatus, kasbonDataMonth, isAdminMode, authUser, kasbonCalculationMonth, kasbonOpeningBalance, activeDeposit, kasbonCurrentMonthSpent, depositBalance, kasbonCurrentMonthTransactions.length]);
 
 
             // Analisis Pengeluaran Berdasarkan Bank Penerbit Kartu
