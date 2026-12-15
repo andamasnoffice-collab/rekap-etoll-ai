@@ -652,7 +652,7 @@
                     showToastNotification('Edit kartu dibatalkan karena riwayat transaksi gagal disimpan. Data transaksi sebelumnya dipulihkan.', 'error');
                     return;
                 }
-                if (await pushToCloud('cards', updatedCards) !== true) {
+                if (await pushToCloud(`cards/${updatedCardObj.id}`, updatedCardObj) !== true) {
                     await Promise.all(linkedTxs.map(t => {
                         const monthKey = String(t.date || '').slice(0, 7);
                         return /^\d{4}-\d{2}$/.test(monthKey) && t.id ? pushToCloud(`transactionsByMonth/${monthKey}/${t.id}`, t) : Promise.resolve(false);
@@ -827,23 +827,22 @@
                     if (!response.ok) throw new Error(`Gagal membaca kartu terbaru: HTTP ${response.status}`);
                     const latest = await response.json();
                     const latestCards = normalizeCardsCollection(latest);
-                    const updated = latestCards.map(card => String(card?.id) === String(cardId)
-                        ? { ...card, [field]: field === 'nopol' ? normalizePlate(value) : String(value || '').trim() }
-                        : card);
-                    if (!updated.some(card => String(card?.id) === String(cardId))) throw new Error('Kartu tidak ditemukan pada data terbaru Firebase.');
+                    const targetCard = latestCards.find(card => String(card?.id) === String(cardId));
+                    if (!targetCard) throw new Error('Kartu tidak ditemukan pada data terbaru Firebase.');
+                    const updatedCard = { ...targetCard, [field]: field === 'nopol' ? normalizePlate(value) : String(value || '').trim() };
                     if (field === 'nopol' && value) {
                         const selectedPlate = normalizePlate(value);
-                        if (updated.some(card => String(card.id) !== String(cardId) && normalizePlate(card.nopol) === selectedPlate)) {
+                        if (latestCards.some(card => String(card.id) !== String(cardId) && normalizePlate(card.nopol) === selectedPlate)) {
                             throw new Error(`Nopol ${selectedPlate} sudah digunakan pada kartu lain.`);
                         }
                     }
-                    const saved = await pushToCloud('cards', updated);
+                    const saved = await pushToCloud(`cards/${updatedCard.id}`, updatedCard);
                     if (saved !== true) throw new Error('Firebase belum mengonfirmasi penyimpanan.');
-                    const verifyResponse = await fetch(url, { cache: 'no-store' });
+                    const verifyResponse = await fetch(`https://${firebaseProjectId.trim()}-default-rtdb.asia-southeast1.firebasedatabase.app/cards/${updatedCard.id}.json`, { cache: 'no-store' });
                     if (!verifyResponse.ok) throw new Error(`Verifikasi kartu HTTP ${verifyResponse.status}`);
-                    const verified = await verifyResponse.json();
-                    const verifiedCards = normalizeCardsCollection(verified);
-                    if (cardsCollectionSignature(verifiedCards) !== cardsCollectionSignature(updated)) throw new Error('Hasil baca ulang kartu tidak cocok dengan perubahan.');
+                    const verifiedCard = await verifyResponse.json();
+                    if (!verifiedCard || cardsCollectionSignature([verifiedCard]) !== cardsCollectionSignature([updatedCard])) throw new Error('Hasil baca ulang kartu tidak cocok dengan perubahan.');
+                    const updated = cards.map(card => String(card.id) === String(cardId) ? updatedCard : card);
                     setCards(updated);
                     safeStorageSet('etoll_cards', JSON.stringify(updated));
                     showToastNotification('Pasangan driver/kendaraan berhasil disimpan dan diverifikasi Firebase.', 'success');
