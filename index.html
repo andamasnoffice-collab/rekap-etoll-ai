@@ -3871,8 +3871,8 @@
                                                 <h3 className="text-2xl font-black text-white mt-2 tracking-tight">
                                                     {formatRupiah(activeDeposit)}
                                                 </h3>
-                                                <p className="text-[11px] text-slate-400 mt-1">Saldo awal (sisa saldo bulan sebelumnya): <strong className={carriedDepositBalance < 0 ? 'text-rose-300' : 'text-emerald-300'}>{kasbonLedgerStatus === 'ready' ? formatRupiah(carriedDepositBalance) : 'Memuat riwayat…'}</strong></p>
-                                                <p className="text-[11px] text-slate-300 mt-0.5">Total dana tersedia: <strong className="text-white">{kasbonLedgerStatus === 'ready' ? formatRupiah(depositAvailable) : 'Menunggu data lengkap'}</strong></p>
+                                                <p className="text-[11px] text-slate-400 mt-1">Saldo awal (sisa saldo bulan sebelumnya): <strong className={carriedDepositBalance < 0 ? 'text-rose-300' : 'text-emerald-300'}>{kasbonLedgerStatus === 'ready' ? formatRupiah(carriedDepositBalance) : (kasbonLedgerStatus === 'error' ? 'Gagal memuat' : 'Memuat riwayat…')}</strong></p>
+                                                <p className="text-[11px] text-slate-300 mt-0.5">Total dana tersedia: <strong className="text-white">{kasbonLedgerStatus === 'ready' ? formatRupiah(depositAvailable) : (kasbonLedgerStatus === 'error' ? 'Data tidak lengkap' : 'Menunggu data lengkap')}</strong></p>
                                             </div>
                                             <div className="w-9 h-9 rounded-2xl bg-purple-500/20 text-purple-400 flex items-center justify-center font-bold text-sm shadow-inner">
                                                 <i className="fa-solid fa-vault"></i>
@@ -3922,7 +3922,7 @@
                                             <span className={`font-black uppercase px-2 py-0.5 rounded-md text-[10px] ${
                                                 depositBalance >= 0 ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'
                                             }`}>
-                                                {depositBalance >= 0 ? 'Saldo Aman' : 'Kelebihan Pakai'}
+                                                {kasbonLedgerStatus !== 'ready' ? (kasbonLedgerStatus === 'error' ? 'Data Belum Lengkap' : 'Memuat Ledger') : (depositBalance >= 0 ? 'Saldo Aman' : 'Kelebihan Pakai')}
                                             </span>
                                         </div>
                                     </div>
