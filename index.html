@@ -3159,9 +3159,19 @@
                             normalizeCardsCollection(object);
                         } else if (path === 'masterDrivers' || path === 'masterVehicles') {
                             const prefix = path === 'masterDrivers' ? 'driver_' : 'vehicle_';
-                            source.forEach(value => {
+                            source.forEach((value, index) => {
                                 const name = String(value || '').trim();
-                                if (name) object[prefix + encodeURIComponent(name.toLowerCase())] = name;
+                                if (!name) return;
+                                // Firebase RTDB keys cannot contain . # $ / [ ].
+                                // Hex-encode every Unicode code point so the key contains only safe characters.
+                                const encodedName = Array.from(name.toLowerCase(), char =>
+                                    char.codePointAt(0).toString(16)
+                                ).join('_');
+                                const key = prefix + encodedName;
+                                if (Object.prototype.hasOwnProperty.call(object, key) && object[key] !== name) {
+                                    throw new Error(`Nama master duplikat dengan key sama pada indeks ${index}: ${name}`);
+                                }
+                                object[key] = name;
                             });
                         } else if (path.startsWith('transactionsByMonth/')) {
                             source.filter(Boolean).forEach((tx, i) => {
