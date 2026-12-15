@@ -2911,7 +2911,7 @@
                 let active = true;
                 const loadOpeningBalance = async () => {
                     const month = selectedMonth === 'ALL' ? currentYearMonth : selectedMonth;
-                    if (!/^\\d{4}-\\d{2}$/.test(month || '')) return;
+                    if (!/^\d{4}-\d{2}$/.test(month || '')) return;
                     const [year, monthNumber] = month.split('-').map(Number);
                     const previousDate = new Date(year, monthNumber - 2, 1);
                     const previousMonth = `${previousDate.getFullYear()}-${String(previousDate.getMonth()+1).padStart(2,'0')}`;
@@ -3128,7 +3128,7 @@
                     const validObject = value => value === null || (typeof value === 'object' && !Array.isArray(value));
                     if (!validObject(txKeys) || !validObject(historyKeys) || !validObject(deposits)) throw new Error('Node sumber saldo harus OBJECT Firebase.');
                     const found = [...new Set([...Object.keys(txKeys || {}), ...Object.keys(historyKeys || {}), ...Object.keys(deposits || {})])]
-                        .filter(month => /^\\d{4}-\\d{2}$/.test(month)).sort();
+                        .filter(month => /^\d{4}-\d{2}$/.test(month)).sort();
                     const now = new Date();
                     const thisMonth = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
                     if (!found.length) found.push(thisMonth);
@@ -3634,7 +3634,7 @@
 
             React.useEffect(() => {
                 if (kasbonLedgerStatus !== 'ready' || kasbonDataMonth !== kasbonCalculationMonth || !isAdminMode || !authUser || authUser.isAnonymous === true) return;
-                if (!/^\\d{4}-\\d{2}$/.test(kasbonCalculationMonth || '')) return;
+                if (!/^\d{4}-\d{2}$/.test(kasbonCalculationMonth || '')) return;
                 const summary = {
                     month: kasbonCalculationMonth,
                     openingBalance: Number(kasbonOpeningBalance) || 0,
