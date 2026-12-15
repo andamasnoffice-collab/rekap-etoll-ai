@@ -886,8 +886,8 @@
                     const response = await fetch(url, { cache: 'no-store', headers: { 'Accept': 'application/json' } });
                     if (!response.ok) throw new Error(`Gagal membaca kartu terbaru: HTTP ${response.status}`);
                     const latest = await response.json();
-                    if (!Array.isArray(latest)) throw new Error('Firebase /cards bukan ARRAY Cloudflare; perubahan dibatalkan.');
-                    const updated = latest.map(card => String(card?.id) === String(cardId)
+                    const latestCards = normalizeCardsCollection(latest);
+                    const updated = latestCards.map(card => String(card?.id) === String(cardId)
                         ? { ...card, [field]: field === 'nopol' ? normalizePlate(value) : String(value || '').trim() }
                         : card);
                     if (!updated.some(card => String(card?.id) === String(cardId))) throw new Error('Kartu tidak ditemukan pada data terbaru Firebase.');
@@ -902,7 +902,8 @@
                     const verifyResponse = await fetch(url, { cache: 'no-store' });
                     if (!verifyResponse.ok) throw new Error(`Verifikasi kartu HTTP ${verifyResponse.status}`);
                     const verified = await verifyResponse.json();
-                    if (!Array.isArray(verified) || JSON.stringify(verified) !== JSON.stringify(updated)) throw new Error('Hasil baca ulang kartu tidak cocok dengan perubahan.');
+                    const verifiedCards = normalizeCardsCollection(verified);
+                    if (cardsCollectionSignature(verifiedCards) !== cardsCollectionSignature(updated)) throw new Error('Hasil baca ulang kartu tidak cocok dengan perubahan.');
                     setCards(updated);
                     safeStorageSet('etoll_cards', JSON.stringify(updated));
                     showToastNotification('Pasangan driver/kendaraan berhasil disimpan dan diverifikasi Firebase.', 'success');
@@ -2708,19 +2709,38 @@
                 return false;
             };
 
-            const serializeCardsAsArray = (rows) => {
-                if (!Array.isArray(rows)) throw new Error('Master kartu wajib berupa ARRAY.');
+            // State UI tetap berupa array agar kompatibel dengan komponen React,
+            // sedangkan bentuk kanonis Firebase /cards selalu OBJECT dengan key = ID kartu.
+            const normalizeCardsCollection = (data) => {
+                if (!data || typeof data !== 'object') throw new Error('Master /cards harus berupa OBJECT Firebase.');
+                const entries = Array.isArray(data)
+                    ? data.filter(Boolean).map((card, index) => [String(card?.id || index), card])
+                    : Object.entries(data).filter(([, card]) => card !== null);
                 const ids = new Set(), numbers = new Set();
-                return rows.map(card => {
-                    if (!card || typeof card !== 'object' || Array.isArray(card)) throw new Error('Elemen master kartu tidak valid.');
-                    const id = String(card.id || '').trim();
-                    const number = String(card.number || '').replace(/\D/g, '');
+                return entries.map(([key, rawCard]) => {
+                    if (!rawCard || typeof rawCard !== 'object' || Array.isArray(rawCard)) throw new Error('Elemen master kartu tidak valid.');
+                    const id = String(rawCard.id || key || '').trim();
+                    const number = String(rawCard.number || '').replace(/\D/g, '');
                     if (!id || /[.#$\[\]\/]/.test(id)) throw new Error('ID kartu tidak valid.');
                     if (number.length !== 16) throw new Error('Nomor kartu harus 16 digit.');
                     if (ids.has(id) || numbers.has(number)) throw new Error('ID atau nomor kartu duplikat.');
                     ids.add(id); numbers.add(number);
-                    return { ...card, id };
+                    return { ...rawCard, id };
                 });
+            };
+
+            const serializeCardsAsObject = (rows) => {
+                if (!Array.isArray(rows)) throw new Error('Data kartu internal harus berupa daftar yang valid.');
+                const result = {};
+                normalizeCardsCollection(rows).forEach(card => { result[card.id] = card; });
+                return result;
+            };
+
+            const cardsCollectionSignature = rows => {
+                const object = serializeCardsAsObject(rows);
+                return JSON.stringify(Object.keys(object).sort().map(key =>
+                    [key, Object.keys(object[key]).sort().map(field => [field, object[key][field]])]
+                ));
             };
 
             const pushToCloud = async (path, data) => {
@@ -2741,8 +2761,8 @@
                     // Jangan membatalkan PUT dengan AbortController: pada beberapa koneksi
                     // browser lokal, request dibatalkan sebelum Firebase mengembalikan respons.
                     const url = `https://${targetPid}-default-rtdb.asia-southeast1.firebasedatabase.app/${safePath}.json`;
-                    const payload = safePath === 'cards' ? serializeCardsAsArray(data) : data;
-                    console.info('[Firebase] Menyimpan', path, safePath === 'cards' ? '(format ARRAY Cloudflare)' : '');
+                    const payload = safePath === 'cards' ? serializeCardsAsObject(data) : data;
+                    console.info('[Firebase] Menyimpan', path, safePath === 'cards' ? '(format OBJECT keyed by card ID)' : '');
                     const response = await fetch(url, {
                         method: 'PUT',
                         headers: { 'Content-Type': 'application/json' },
@@ -2903,17 +2923,14 @@
                         const data = result.value;
                         if (path === 'spjProfile' && data) setSpjProfile(prev => ({ ...prev, ...data }));
                         if (path === 'cards') {
-                            if (!Array.isArray(data)) throw new Error('Master /cards bukan ARRAY Cloudflare. OBJECT tidak dibaca dan tidak dikonversi.');
-                            const ids = new Set(), numbers = new Set();
-                            const cloudCards = data.filter(card => {
-                                if (!card || typeof card !== 'object' || Array.isArray(card)) return false;
-                                const id = String(card.id || '').trim();
-                                const number = String(card.number || '').replace(/\D/g, '');
-                                if (!id || number.length !== 16 || ids.has(id) || numbers.has(number)) return false;
-                                ids.add(id); numbers.add(number); return true;
-                            });
-                            if (cloudCards.length !== data.filter(Boolean).length) throw new Error('Master /cards mengandung data tidak valid atau duplikat.');
+                            const cloudCards = normalizeCardsCollection(data);
                             setCards(cloudCards);
+                            // Migrasi data lama berbentuk ARRAY ke OBJECT setelah akses Admin terverifikasi.
+                            if (Array.isArray(data) && isAdminMode) {
+                                pushToCloud('cards', cloudCards).then(ok => {
+                                    if (ok) console.info('[Firebase] Migrasi /cards ARRAY ke OBJECT berhasil.');
+                                });
+                            }
                         }
                         if (path === 'monthlyDeposits') setMonthlyDeposits(data && typeof data === 'object' ? data : {});
                     });
