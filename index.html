@@ -2712,7 +2712,8 @@
             // State UI tetap berupa array agar kompatibel dengan komponen React,
             // sedangkan bentuk kanonis Firebase /cards selalu OBJECT dengan key = ID kartu.
             const normalizeCardsCollection = (data) => {
-                if (!data || typeof data !== 'object') throw new Error('Master /cards harus berupa OBJECT Firebase.');
+                if (data === null || data === undefined) return [];
+                if (typeof data !== 'object') throw new Error('Master /cards harus berupa OBJECT Firebase.');
                 const entries = Array.isArray(data)
                     ? data.filter(Boolean).map((card, index) => [String(card?.id || index), card])
                     : Object.entries(data).filter(([, card]) => card !== null);
