@@ -708,7 +708,7 @@
             }, [firebaseProjectId]);
 
             const saveMasterList = async (kind, values) => {
-                if (!isAdminMode || !authUser || authUser.isAnonymous === true) { showToastNotification('Login Firebase Admin diperlukan untuk mengubah master data.', 'error'); return false; }
+                if (!isAdminMode) { showToastNotification('Login Firebase Admin diperlukan untuk mengubah master data.', 'error'); return false; }
                 const key = kind === 'driver' ? 'etoll_master_drivers' : 'etoll_master_vehicles';
                 const path = kind === 'driver' ? 'masterDrivers' : 'masterVehicles';
                 const normalized = normalizeMasterNames(values);
@@ -817,7 +817,7 @@
             };
 
             const saveCardAssignment = async (cardId, field, value) => {
-                if (!isAdminMode || !authUser || authUser.isAnonymous === true) { showToastNotification('Login Firebase Admin diperlukan untuk mengubah pasangan kartu.', 'error'); return false; }
+                if (!isAdminMode) { showToastNotification('Login Firebase Admin diperlukan untuk mengubah pasangan kartu.', 'error'); return false; }
                 if (!['label', 'nopol'].includes(field)) return false;
                 try {
                     // Ambil snapshot terbaru dari Firebase sebelum mengubah relasi agar state React yang
