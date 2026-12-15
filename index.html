@@ -716,7 +716,9 @@
                 try {
                     const masterObject = Object.fromEntries(normalized.map(value => {
                         const prefix = kind === 'driver' ? 'driver_' : 'vehicle_';
-                        return [prefix + encodeURIComponent(value.toLowerCase()), value];
+                        // Gunakan algoritma key yang sama dengan migrasi: aman untuk Firebase RTDB.
+                        const encoded = Array.from(value.toLowerCase(), char => char.codePointAt(0).toString(16)).join('_');
+                        return [prefix + encoded, value];
                     }));
                     const saved = await pushToCloud(path, masterObject);
                     if (saved !== true) return false;
@@ -763,11 +765,31 @@
                 const list = kind === 'driver' ? masterDrivers : masterVehicles;
                 if (list.some(v => v.toLowerCase() === clean.toLowerCase() && v !== current)) { showToastNotification('Data dengan nama/nopol tersebut sudah ada.', 'error'); return; }
                 const updatedCards = cards.map(c => kind === 'driver' ? (c.label === current ? {...c, label:clean} : c) : (String(c.nopol || '').toUpperCase() === current.toUpperCase() ? {...c, nopol:clean} : c));
-                if (JSON.stringify(updatedCards) !== JSON.stringify(cards) && await pushToCloud('cards', updatedCards) !== true) { showToastNotification('Relasi kartu gagal disimpan; master tidak diubah.', 'error'); return; }
+                const changedCards = updatedCards.filter((card, index) => JSON.stringify(card) !== JSON.stringify(cards[index]));
+                // Simpan hanya record kartu yang berubah; jangan PUT ulang seluruh koleksi.
+                const savedCardIds = [];
+                for (const card of changedCards) {
+                    const original = cards.find(item => String(item.id) === String(card.id));
+                    if (!original || await pushToCloud(`cards/${card.id}`, card) !== true) {
+                        for (const savedId of savedCardIds) {
+                            const previous = cards.find(item => String(item.id) === String(savedId));
+                            if (previous) await pushToCloud(`cards/${previous.id}`, previous);
+                        }
+                        showToastNotification(`Relasi kartu gagal disimpan untuk kartu ${card.number || card.id}; master tidak diubah.`, 'error');
+                        return;
+                    }
+                    savedCardIds.push(card.id);
+                }
                 const listWithCurrent = list.includes(current) ? list : [...list, current];
                 const saved = await saveMasterList(kind, listWithCurrent.map(v => v === current ? clean : v));
-                if (saved !== true) { if (JSON.stringify(updatedCards) !== JSON.stringify(cards)) await pushToCloud('cards', cards); return; }
-                if (JSON.stringify(updatedCards) !== JSON.stringify(cards)) { setCards(updatedCards); safeStorageSet('etoll_cards', JSON.stringify(updatedCards)); }
+                if (saved !== true) {
+                    for (const savedId of savedCardIds) {
+                        const previous = cards.find(item => String(item.id) === String(savedId));
+                        if (previous) await pushToCloud(`cards/${previous.id}`, previous);
+                    }
+                    return;
+                }
+                if (changedCards.length) { setCards(updatedCards); safeStorageSet('etoll_cards', JSON.stringify(updatedCards)); }
                 showToastNotification('Master berhasil diperbarui. Relasi kartu ikut disesuaikan.', 'success');
             };
             const deleteMasterItem = async (kind, current) => {
