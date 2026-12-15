@@ -38,7 +38,7 @@ jobs:
               "transaction writes use month and transaction ID keys":
                   "transactionsByMonth/${monthKey}/${t.id}" in html,
               "migration verifies target before deleting legacy source":
-                  "await putAndVerify(targetPath, object)" in html and "verifyLegacy" in html and "firebaseBackupRequest('transactions', { method: 'DELETE' })" in html,
+                  "await putAndVerify(targetPath, merged)" in html and "verifyLegacy" in html and "firebaseBackupRequest('transactions', { method: 'DELETE' })" in html,
               "admin write path rejects anonymous users":
                   "authUser.isAnonymous === true" in html,
               "migration handlers are defined once":
