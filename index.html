@@ -2404,6 +2404,9 @@
             // dengan data monthlyDeposits lama yang sudah ada di Firebase.
             const [monthlyDepositHistory, setMonthlyDepositHistory] = React.useState({});
             const [kasbonLedgerStatus, setKasbonLedgerStatus] = React.useState('loading');
+            const [kasbonOpeningBalance, setKasbonOpeningBalance] = React.useState(0);
+            const [kasbonBackfillBusy, setKasbonBackfillBusy] = React.useState(false);
+            const [kasbonBackfillProgress, setKasbonBackfillProgress] = React.useState('');
 
             const [dailyUsage, setDailyUsage] = React.useState(() => {
                 const today = getLocalDateString();
@@ -2853,7 +2856,7 @@
                     const optionalNodes = [
                         ['spjProfile', 'spjProfile'],
                         ['cards', 'cards'],
-                        ['monthlyDeposits', 'monthlyDeposits']
+                        [`monthlyDeposits/${requestedMonth === 'ALL' ? currentMonth : requestedMonth}`, 'monthlyDepositsCurrentMonth']
                     ];
                     const optionalResults = await Promise.allSettled(optionalNodes.map(([path]) => readJson(path)));
                     optionalResults.forEach((result, index) => {
@@ -2869,10 +2872,10 @@
                             setCards(cloudCards);
 
                         }
-                        if (path === 'monthlyDeposits') setMonthlyDeposits(data && typeof data === 'object' ? data : {});
+                        if (path === 'monthlyDepositsCurrentMonth') setMonthlyDeposits(prev => ({ ...prev, [requestedMonth === 'ALL' ? currentMonth : requestedMonth]: Number(data) || 0 }));
                     });
 
-                    const historyMonths = requestedMonth === 'ALL' ? monthKeys : [requestedMonth];
+                    const historyMonths = [requestedMonth === 'ALL' ? currentMonth : requestedMonth];
                     const historyResults = await Promise.allSettled(historyMonths.map(month => readJson(`monthlyDepositHistory/${month}`)));
                     historyResults.forEach((result, index) => {
                         if (result.status !== 'fulfilled') {
@@ -2900,66 +2903,39 @@
             }, [firebaseProjectId, selectedMonth, cloudMonthKeys]);
             // Temukan daftar bulan yang benar-benar tersedia di Firebase tanpa mengunduh isi transaksi.
             // shallow=true hanya mengambil nama node bulan, bukan seluruh record.
-            // Muat ledger seluruh bulan tanpa menunggu pengguna membuka tab bulan sebelumnya.
+            // Saldo berjalan: hanya baca snapshot bulan sebelumnya, bukan seluruh transaksi historis.
             React.useEffect(() => {
                 let active = true;
-                const loadCompleteKasbonLedger = async () => {
-                    const pid = String(firebaseProjectId || '').trim();
-                    if (!pid) { setKasbonLedgerStatus('error'); return; }
+                const loadOpeningBalance = async () => {
+                    const month = selectedMonth === 'ALL' ? currentYearMonth : selectedMonth;
+                    if (!/^\\d{4}-\\d{2}$/.test(month || '')) return;
+                    const [year, monthNumber] = month.split('-').map(Number);
+                    const previousDate = new Date(year, monthNumber - 2, 1);
+                    const previousMonth = `${previousDate.getFullYear()}-${String(previousDate.getMonth()+1).padStart(2,'0')}`;
                     setKasbonLedgerStatus('loading');
-                    const baseUrl = `https://${pid}-default-rtdb.asia-southeast1.firebasedatabase.app`;
-                    const readNode = async path => {
-                        const response = await fetch(`${baseUrl}/${path}.json`, { cache: 'no-store', headers: { 'Accept': 'application/json' } });
-                        if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
-                        return response.json();
-                    };
                     try {
-                        const [txKeys, deposits, historyKeys] = await Promise.all([
-                            readNode('transactionsByMonth?shallow=true'),
-                            readNode('monthlyDeposits'),
-                            readNode('monthlyDepositHistory?shallow=true')
-                        ]);
-                        const isObjectNode = value => value === null || (typeof value === 'object' && !Array.isArray(value));
-                        if (!isObjectNode(txKeys) || !isObjectNode(deposits) || !isObjectNode(historyKeys)) throw new Error('Node ledger kasbon harus berformat OBJECT Firebase.');
-                        const isMonth = value => /^\d{4}-\d{2}$/.test(value);
-                        const months = [...new Set([
-                            ...Object.keys(txKeys || {}), ...Object.keys(deposits || {}),
-                            ...Object.keys(historyKeys || {}), ...cloudMonthKeys
-                        ])].filter(isMonth).sort();
-                        const [txSnapshots, historySnapshots] = await Promise.all([
-                            Promise.all(months.map(async month => ({ month, data: await readNode(`transactionsByMonth/${month}`) }))),
-                            Promise.all(months.map(async month => ({ month, data: await readNode(`monthlyDepositHistory/${month}`) })))
-                        ]);
-                        const allTransactions = [];
-                        txSnapshots.forEach(({ month, data }) => {
-                            if (!isObjectNode(data)) throw new Error(`transactionsByMonth/${month} bukan OBJECT.`);
-                            Object.entries(data || {}).forEach(([key, tx]) => {
-                                if (!tx || typeof tx !== 'object' || Array.isArray(tx)) return;
-                                const normalized = { ...tx, id: String(tx.id ?? key) };
-                                if (String(normalized.date || '').slice(0, 7) === month) allTransactions.push(normalized);
-                            });
-                        });
-                        const allHistory = {};
-                        historySnapshots.forEach(({ month, data }) => {
-                            if (!isObjectNode(data)) throw new Error(`monthlyDepositHistory/${month} bukan OBJECT.`);
-                            allHistory[month] = Object.values(data || {}).filter(item => item && typeof item === 'object' && !Array.isArray(item));
-                        });
+                        const response = await fetch(`https://${firebaseProjectId}-default-rtdb.asia-southeast1.firebasedatabase.app/kasbonMonthlyBalances/${previousMonth}.json`, { cache: 'no-store', headers: { 'Accept': 'application/json' } });
+                        if (!response.ok) throw new Error(`Snapshot saldo bulan ${previousMonth}: HTTP ${response.status}`);
+                        const snapshot = await response.json();
                         if (!active) return;
-                        setMonthlyDeposits(deposits || {});
-                        setMonthlyDepositHistory(allHistory);
-                        setTransactions(allTransactions.sort((a,b) => new Date(b.date || 0) - new Date(a.date || 0)));
+                        if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot) || !Number.isFinite(Number(snapshot.closingBalance))) {
+                            setKasbonOpeningBalance(0);
+                            setKasbonLedgerStatus('needs_init');
+                            console.warn('[Kasbon] Snapshot bulan sebelumnya belum tersedia:', previousMonth);
+                            return;
+                        }
+                        setKasbonOpeningBalance(Number(snapshot.closingBalance));
                         setKasbonLedgerStatus('ready');
-                        console.info('[Kasbon] Ledger seluruh bulan berhasil dimuat:', months.length, 'bulan;', allTransactions.length, 'transaksi');
+                        console.info('[Kasbon] Saldo awal dimuat dari snapshot:', previousMonth, snapshot.closingBalance);
                     } catch (error) {
                         if (!active) return;
                         setKasbonLedgerStatus('error');
-                        console.error('[Kasbon] Ledger tidak lengkap:', error);
-                        showToastNotification(`Ledger kasbon gagal dimuat lengkap: ${error.message || error}. Saldo ditahan agar tidak menampilkan angka keliru.`, 'error');
+                        console.error('[Kasbon] Gagal membaca saldo berjalan:', error);
                     }
                 };
-                loadCompleteKasbonLedger();
+                loadOpeningBalance();
                 return () => { active = false; };
-            }, [firebaseProjectId, cloudMonthKeys, authUser]);
+            }, [firebaseProjectId, selectedMonth, currentYearMonth, authUser]);
 
             React.useEffect(() => {
                 let cancelled = false;
@@ -3127,6 +3103,77 @@
                     throw new Error('Struktur database kosong atau tidak valid; file backup tidak dibuat.');
                 return data;
             };
+            
+            const initializeKasbonRunningBalances = async () => {
+                if (!isAdminMode || !authUser || authUser.isAnonymous === true) {
+                    showToastNotification('Login Admin Firebase diperlukan.', 'error'); return;
+                }
+                if (!window.confirm('Inisialisasi saldo berjalan membaca seluruh riwayat transaksi dan deposit SATU KALI untuk membuat saldo awal per bulan. Proses ini dapat memakai kuota download sesuai ukuran riwayat. Lanjutkan?')) return;
+                setKasbonBackfillBusy(true);
+                setKasbonBackfillProgress('Membaca daftar bulan transaksi dan deposit…');
+                try {
+                    const readNode = async path => {
+                        const response = await firebaseBackupRequest(path);
+                        if (!response.ok) throw new Error(`Gagal membaca ${path}: HTTP ${response.status}`);
+                        return response.json();
+                    };
+                    const [txKeys, historyKeys, deposits] = await Promise.all([
+                        readNode('transactionsByMonth?shallow=true'),
+                        readNode('monthlyDepositHistory?shallow=true'),
+                        readNode('monthlyDeposits')
+                    ]);
+                    const validObject = value => value === null || (typeof value === 'object' && !Array.isArray(value));
+                    if (!validObject(txKeys) || !validObject(historyKeys) || !validObject(deposits)) throw new Error('Node sumber saldo harus OBJECT Firebase.');
+                    const found = [...new Set([...Object.keys(txKeys || {}), ...Object.keys(historyKeys || {}), ...Object.keys(deposits || {})])]
+                        .filter(month => /^\\d{4}-\\d{2}$/.test(month)).sort();
+                    const now = new Date();
+                    const thisMonth = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
+                    if (!found.length) found.push(thisMonth);
+                    const [firstYear, firstMonth] = found[0].split('-').map(Number);
+                    const [lastYear, lastMonth] = found[found.length-1].split('-').map(Number);
+                    const startDate = new Date(firstYear, firstMonth-2, 1);
+                    const endYear = Math.max(lastYear, now.getFullYear());
+                    const endMonth = endYear === now.getFullYear() ? Math.max(lastMonth, now.getMonth()+1) : lastMonth;
+                    const endDate = new Date(endYear, endMonth-1, 1);
+                    const months = [];
+                    for (let d = new Date(startDate); d <= endDate; d.setMonth(d.getMonth()+1)) months.push(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`);
+                    let closingBalance = 0;
+                    for (let index=0; index<months.length; index++) {
+                        const month = months[index];
+                        setKasbonBackfillProgress(`Menghitung saldo ${month} (${index+1}/${months.length})…`);
+                        const [txData, historyData] = await Promise.all([
+                            readNode(`transactionsByMonth/${month}`), readNode(`monthlyDepositHistory/${month}`)
+                        ]);
+                        if (!validObject(txData) || !validObject(historyData)) throw new Error(`Data ${month} bukan OBJECT; proses dihentikan.`);
+                        const txList = Object.values(txData || {}).filter(tx => tx && typeof tx === 'object' && !Array.isArray(tx) && String(tx.date || '').slice(0,7) === month);
+                        const history = Object.values(historyData || {}).filter(item => item && typeof item === 'object' && !Array.isArray(item));
+                        const depositTotal = history.length ? history.reduce((sum,item) => sum + (Number(item.amount) || 0),0) : (Number(deposits?.[month]) || 0);
+                        const spendingTotal = txList.reduce((sum,tx) => sum + (Number(tx.amount) || 0),0);
+                        const openingBalance = closingBalance;
+                        closingBalance = openingBalance + depositTotal - spendingTotal;
+                        const summary = { month, openingBalance, depositTotal, spendingTotal, closingBalance, transactionCount: txList.length, updatedAt: new Date().toISOString(), version: 1, initializedFromHistory: true };
+                        const write = await firebaseBackupRequest(`kasbonMonthlyBalances/${month}`, { method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(summary) });
+                        if (!write.ok) throw new Error(`Gagal menyimpan snapshot ${month}: HTTP ${write.status}`);
+                        const verify = await readNode(`kasbonMonthlyBalances/${month}`);
+                        if (!verify || Number(verify.closingBalance) !== closingBalance || Number(verify.openingBalance) !== openingBalance) throw new Error(`Verifikasi snapshot ${month} gagal.`);
+                    }
+                    setKasbonBackfillProgress(`Selesai. ${months.length} snapshot berhasil dibuat dan diverifikasi.`);
+                    showToastNotification('Saldo berjalan berhasil diinisialisasi.', 'success');
+                    const chosenMonth = selectedMonth === 'ALL' ? thisMonth : selectedMonth;
+                    const [yy,mm] = chosenMonth.split('-').map(Number);
+                    const prev = new Date(yy,mm-2,1);
+                    const prevKey = `${prev.getFullYear()}-${String(prev.getMonth()+1).padStart(2,'0')}`;
+                    const prior = await readNode(`kasbonMonthlyBalances/${prevKey}`);
+                    setKasbonOpeningBalance(Number(prior?.closingBalance) || 0);
+                    setKasbonLedgerStatus('ready');
+                } catch (error) {
+                    setKasbonBackfillProgress(`Inisialisasi gagal: ${error.message || error}`);
+                    showToastNotification('Inisialisasi saldo berjalan gagal. Periksa keterangan proses.', 'error');
+                } finally {
+                    setKasbonBackfillBusy(false);
+                }
+            };
+
 
             const monthOfTx = (tx) => {
                 const d = String(tx?.date || '').slice(0,10);
@@ -3566,32 +3613,44 @@
                 return list;
             }, [cardBreakdown, spjSortBy]);
 
-            const depositLedgerMonths = Array.from(new Set([
-                ...Object.keys(monthlyDeposits || {}),
-                ...Object.keys(monthlyDepositHistory || {}),
-                ...(transactions || []).map(t => String(t.date || '').slice(0,7)).filter(m => /^\d{4}-\d{2}$/.test(m))
-            ])).filter(m => /^\d{4}-\d{2}$/.test(m)).sort();
+            const kasbonCalculationMonth = selectedMonth === 'ALL' ? currentYearMonth : selectedMonth;
             const getMonthDeposit = month => {
                 const entries = monthlyDepositHistory[month] || [];
                 return entries.length
                     ? entries.reduce((sum, item) => sum + (Number(item.amount) || 0), 0)
                     : (Number(monthlyDeposits[month]) || 0);
             };
-            const balanceCutoffMonth = selectedMonth === 'ALL' ? currentYearMonth : selectedMonth;
-            const carriedDepositBalance = depositLedgerMonths
-                .filter(month => month < balanceCutoffMonth)
-                .reduce((balance, month) => balance + getMonthDeposit(month) -
-                    transactions.filter(tx => String(tx.date || '').slice(0,7) === month)
-                        .reduce((sum, tx) => sum + (Number(tx.amount) || 0), 0), 0);
-            const activeDeposit = selectedMonth === 'ALL'
-                ? depositLedgerMonths.reduce((sum, month) => sum + getMonthDeposit(month), 0)
-                : getMonthDeposit(selectedMonth);
-            const openingDepositBalance = selectedMonth === 'ALL' ? 0 : carriedDepositBalance;
-            const depositAvailable = selectedMonth === 'ALL' ? activeDeposit : openingDepositBalance + activeDeposit;
-            const totalLedgerSpent = selectedMonth === 'ALL'
-                ? transactions.reduce((sum, tx) => sum + (Number(tx.amount) || 0), 0)
-                : monthTotalSpent;
+            const carriedDepositBalance = kasbonOpeningBalance;
+            const activeDeposit = getMonthDeposit(kasbonCalculationMonth);
+            const openingDepositBalance = kasbonOpeningBalance;
+            const depositAvailable = openingDepositBalance + activeDeposit;
+            const kasbonCurrentMonthTransactions = transactions.filter(tx => String(tx.date || '').slice(0,7) === kasbonCalculationMonth);
+            const kasbonCurrentMonthSpent = kasbonCurrentMonthTransactions.reduce((sum, tx) => sum + (Number(tx.amount) || 0), 0);
+            const totalLedgerSpent = kasbonCurrentMonthSpent;
             const depositBalance = depositAvailable - totalLedgerSpent;
+
+            React.useEffect(() => {
+                if (kasbonLedgerStatus !== 'ready' || !isAdminMode || !authUser || authUser.isAnonymous === true) return;
+                if (!/^\\d{4}-\\d{2}$/.test(kasbonCalculationMonth || '')) return;
+                const summary = {
+                    month: kasbonCalculationMonth,
+                    openingBalance: Number(kasbonOpeningBalance) || 0,
+                    depositTotal: Number(activeDeposit) || 0,
+                    spendingTotal: Number(kasbonCurrentMonthSpent) || 0,
+                    closingBalance: Number(depositBalance) || 0,
+                    transactionCount: kasbonCurrentMonthTransactions.length,
+                    updatedAt: new Date().toISOString(),
+                    version: 1
+                };
+                const signature = [summary.openingBalance,summary.depositTotal,summary.spendingTotal,summary.transactionCount].join('|');
+                const storageKey = `etoll_kasbon_snapshot_${kasbonCalculationMonth}`;
+                if (safeStorageGet(storageKey) === signature) return;
+                safeStorageSet(storageKey, signature);
+                pushToCloud(`kasbonMonthlyBalances/${kasbonCalculationMonth}`, summary).then(ok => {
+                    if (!ok) safeStorageSet(storageKey, '');
+                });
+            }, [kasbonLedgerStatus, isAdminMode, authUser, kasbonCalculationMonth, kasbonOpeningBalance, activeDeposit, kasbonCurrentMonthSpent, depositBalance, kasbonCurrentMonthTransactions.length]);
+
 
             // Analisis Pengeluaran Berdasarkan Bank Penerbit Kartu
             const bankBreakdown = React.useMemo(() => {
@@ -3871,8 +3930,8 @@
                                                 <h3 className="text-2xl font-black text-white mt-2 tracking-tight">
                                                     {formatRupiah(activeDeposit)}
                                                 </h3>
-                                                <p className="text-[11px] text-slate-400 mt-1">Saldo awal (sisa saldo bulan sebelumnya): <strong className={carriedDepositBalance < 0 ? 'text-rose-300' : 'text-emerald-300'}>{kasbonLedgerStatus === 'ready' ? formatRupiah(carriedDepositBalance) : (kasbonLedgerStatus === 'error' ? 'Gagal memuat' : 'Memuat riwayat…')}</strong></p>
-                                                <p className="text-[11px] text-slate-300 mt-0.5">Total dana tersedia: <strong className="text-white">{kasbonLedgerStatus === 'ready' ? formatRupiah(depositAvailable) : (kasbonLedgerStatus === 'error' ? 'Data tidak lengkap' : 'Menunggu data lengkap')}</strong></p>
+                                                <p className="text-[11px] text-slate-400 mt-1">Saldo awal (sisa saldo bulan sebelumnya): <strong className={carriedDepositBalance < 0 ? 'text-rose-300' : 'text-emerald-300'}>{kasbonLedgerStatus === 'ready' ? formatRupiah(carriedDepositBalance) : (kasbonLedgerStatus === 'needs_init' ? 'Perlu inisialisasi' : (kasbonLedgerStatus === 'error' ? 'Gagal memuat' : 'Memuat saldo…'))}</strong></p>
+                                                <p className="text-[11px] text-slate-300 mt-0.5">Total dana tersedia: <strong className="text-white">{kasbonLedgerStatus === 'ready' ? formatRupiah(depositAvailable) : (kasbonLedgerStatus === 'needs_init' ? 'Inisialisasi saldo diperlukan' : (kasbonLedgerStatus === 'error' ? 'Data tidak lengkap' : 'Menunggu saldo awal'))}</strong></p>
                                             </div>
                                             <div className="w-9 h-9 rounded-2xl bg-purple-500/20 text-purple-400 flex items-center justify-center font-bold text-sm shadow-inner">
                                                 <i className="fa-solid fa-vault"></i>
@@ -3922,7 +3981,7 @@
                                             <span className={`font-black uppercase px-2 py-0.5 rounded-md text-[10px] ${
                                                 depositBalance >= 0 ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'
                                             }`}>
-                                                {kasbonLedgerStatus !== 'ready' ? (kasbonLedgerStatus === 'error' ? 'Data Belum Lengkap' : 'Memuat Ledger') : (depositBalance >= 0 ? 'Saldo Aman' : 'Kelebihan Pakai')}
+                                                {kasbonLedgerStatus !== 'ready' ? (kasbonLedgerStatus === 'needs_init' ? 'Saldo Belum Diinisialisasi' : (kasbonLedgerStatus === 'error' ? 'Data Belum Lengkap' : 'Memuat Saldo')) : (depositBalance >= 0 ? 'Saldo Aman' : 'Kelebihan Pakai')}
                                             </span>
                                         </div>
                                     </div>
@@ -4789,7 +4848,13 @@
                                 <div className="p-5 rounded-2xl border border-emerald-700/50 bg-slate-900/80">
                                     <h2 className="text-lg font-black text-emerald-300 flex items-center gap-2"><i className="fa-solid fa-shield-halved"></i> Backup & Pemulihan Database JSON</h2>
                                     <p className="text-sm text-slate-300 mt-2">Backup seluruh database Firebase dan migrasi node ARRAY lama ke OBJECT. Penghapusan sumber hanya dilakukan setelah data OBJECT dibaca ulang dan cocok.</p>
-                                    <div className="mt-4 flex flex-wrap gap-3">
+                                    <div className="mt-4 rounded-xl border border-amber-700/50 bg-amber-950/20 p-4 space-y-2">
+                                         <h3 className="text-sm font-black text-amber-300">Inisialisasi Saldo Berjalan Kasbon</h3>
+                                         <p className="text-xs text-slate-300">Dilakukan satu kali setelah pembaruan. Membaca riwayat lama untuk membuat saldo akhir per bulan. Setelah itu, pembacaan normal hanya memakai snapshot bulan sebelumnya dan data bulan aktif.</p>
+                                         <button onClick={initializeKasbonRunningBalances} disabled={kasbonBackfillBusy || backupBusy || migrationBusy} className="px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white text-sm font-bold">{kasbonBackfillBusy ? 'Membangun saldo…' : 'Inisialisasi / Hitung Ulang Saldo Berjalan'}</button>
+                                         {kasbonBackfillProgress && <p className="text-xs text-slate-300">{kasbonBackfillProgress}</p>}
+                                     </div>
+                                     <div className="mt-4 flex flex-wrap gap-3">
                                         <button onClick={inspectMigration} disabled={backupBusy || migrationBusy} className="px-4 py-3 rounded-xl bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white text-sm font-bold">Periksa ARRAY</button>
                                         <button onClick={runMigration} disabled={backupBusy || migrationBusy || !migrationPreview} className="px-4 py-3 rounded-xl bg-sky-700 hover:bg-sky-600 disabled:opacity-50 text-white text-sm font-bold">{migrationBusy ? 'Migrasi…' : 'Migrasikan ke OBJECT'}</button>
                                     </div>
