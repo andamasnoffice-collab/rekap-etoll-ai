@@ -43,6 +43,14 @@ jobs:
                   "authUser.isAnonymous === true" in html,
               "migration handlers are defined once":
                   html.count("const inspectMigration =") == 1 and html.count("const runMigration =") == 1,
+              "kasbon normal runtime reads previous monthly snapshot instead of all history":
+                  "kasbonMonthlyBalances/${previousMonth}" in html and "loadCompleteKasbonLedger" not in html,
+              "kasbon normal runtime reads only active month's deposit":
+                  "monthlyDeposits/${requestedMonth === 'ALL' ? currentMonth : requestedMonth}" in html,
+              "kasbon snapshot stores opening, deposit, spending and closing balances":
+                  all(x in html for x in ["openingBalance:", "depositTotal:", "spendingTotal:", "closingBalance:"]),
+              "kasbon one-time historical initialization verifies each monthly snapshot":
+                  "initializeKasbonRunningBalances" in html and "verify.closingBalance" in html and "kasbonMonthlyBalances/${month}" in html,
           }
           failed = False
           for name, ok in checks.items():
