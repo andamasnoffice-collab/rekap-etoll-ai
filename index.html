@@ -602,56 +602,144 @@
                 } finally { clearTimeout(timer); }
             };
             const inspectMigration = async () => {
-                setMigrationPreview(null);
-                setMigrationReport({
-                    status: 'already_migrated',
-                    sourceCount: 0,
-                    validCount: 0,
-                    invalidCount: 0,
-                    months: 0,
-                    rows: []
-                });
-                setMigrationProgress('Migrasi legacy tidak diperlukan: sumber transaksi resmi sekarang hanya transactionsByMonth. Pemeriksaan /transactions lama dinonaktifkan.');
-                showToastNotification('Pembacaan transaksi legacy dinonaktifkan. Gunakan transactionsByMonth.', 'info');
+                setMigrationBusy(true);
+                setMigrationProgress('Memeriksa node ARRAY lama di Firebase…');
+                try {
+                    const root = await readFirebaseRootForBackup();
+                    const found = [];
+                    const addIfArray = (path, value) => { if (Array.isArray(value)) found.push(path); };
+                    addIfArray('cards', root.cards);
+                    addIfArray('masterDrivers', root.masterDrivers);
+                    addIfArray('masterVehicles', root.masterVehicles);
+                    if (root.transactionsByMonth && typeof root.transactionsByMonth === 'object' && !Array.isArray(root.transactionsByMonth)) {
+                        Object.entries(root.transactionsByMonth).forEach(([month, value]) => addIfArray(`transactionsByMonth/${month}`, value));
+                    }
+                    if (root.monthlyDepositHistory && typeof root.monthlyDepositHistory === 'object' && !Array.isArray(root.monthlyDepositHistory)) {
+                        Object.entries(root.monthlyDepositHistory).forEach(([month, value]) => addIfArray(`monthlyDepositHistory/${month}`, value));
+                    }
+                    addIfArray('transactions', root.transactions);
+                    setMigrationPreview({ paths: found });
+                    setMigrationReport({ status: found.length ? 'needs_migration' : 'already_object', sourceCount: found.length, rows: found.map(path => ({ month: path, ok: false })) });
+                    setMigrationProgress(found.length
+                        ? `Ditemukan ${found.length} node ARRAY. Jalankan migrasi; ARRAY sumber baru akan diganti/dihapus setelah OBJECT lolos verifikasi.`
+                        : 'Tidak ditemukan ARRAY pada node data yang diperiksa.');
+                    showToastNotification(found.length ? `Ditemukan ${found.length} node ARRAY lama.` : 'Node yang diperiksa sudah OBJECT atau kosong.', found.length ? 'info' : 'success');
+                } catch (error) {
+                    setMigrationPreview(null);
+                    setMigrationReport({ status: 'error', sourceCount: 0, rows: [] });
+                    setMigrationProgress(`Pemeriksaan gagal: ${error.message || error}`);
+                    showToastNotification('Pemeriksaan ARRAY gagal.', 'error');
+                } finally { setMigrationBusy(false); }
             };
             const runMigration = async () => {
-                if (!migrationPreview || !migrationReport) { showToastNotification('Jalankan pemeriksaan awal terlebih dahulu.', 'error'); return; }
-                if (!window.confirm('Mulai migrasi? Data lama tidak akan dihapus. Data di setiap bucket bulanan akan digabung berdasarkan ID transaksi.')) return;
-                setMigrationBusy(true); setMigrationReport(null);
-                const results = []; let copied = 0, skippedInvalid = migrationReport.invalidCount || 0;
+                if (!migrationPreview || !Array.isArray(migrationPreview.paths)) {
+                    showToastNotification('Jalankan pemeriksaan ARRAY terlebih dahulu.', 'error'); return;
+                }
+                if (!authUser || authUser.isAnonymous === true || !isAdminMode || authClaims.admin !== true) {
+                    showToastNotification('Migrasi hanya dapat dilakukan oleh akun Admin Firebase.', 'error'); return;
+                }
+                if (!window.confirm('Migrasi akan mengubah node ARRAY menjadi OBJECT. Node ARRAY hanya akan dihapus setelah data OBJECT berhasil dibaca ulang dan cocok 100%. Download backup terlebih dahulu. Lanjutkan?')) return;
+                setMigrationBusy(true);
+                const migrated = [];
+                const requestJson = async (path) => {
+                    const response = await firebaseBackupRequest(path);
+                    if (!response.ok) throw new Error(`Gagal membaca ${path} (HTTP ${response.status}).`);
+                    return response.json();
+                };
+                const putAndVerify = async (path, object) => {
+                    if (!object || typeof object !== 'object' || Array.isArray(object)) throw new Error(`Target ${path} bukan OBJECT.`);
+                    const write = await firebaseBackupRequest(path, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(object) });
+                    if (!write.ok) throw new Error(`Gagal menulis ${path} (HTTP ${write.status}).`);
+                    const verify = await requestJson(path);
+                    if (stableJsonStringify(verify) !== stableJsonStringify(object)) throw new Error(`Verifikasi OBJECT ${path} tidak cocok; sumber ARRAY tidak dihapus.`);
+                };
+                const safeKey = value => {
+                    const key = String(value || '').trim();
+                    if (!key || /[.#$\[\]\/]/.test(key)) throw new Error(`Key Firebase tidak valid: ${key || '(kosong)'}`);
+                    return key;
+                };
                 try {
-                    const base = migrationBase();
-                    const months = Object.keys(migrationPreview.groups).sort();
-                    for (let i=0; i<months.length; i++) {
-                        const month = months[i]; setMigrationProgress(`Migrasi ${month} (${i+1}/${months.length})…`);
-                        const existingData = await readMigrationJson(`${base}/transactionsByMonth/${month}.json`);
-                        const existing = normalizeTxList(existingData);
-                        const merged = new Map(existing.map(tx => [String(tx.id), tx]));
-                        let added = 0;
-                        for (const tx of migrationPreview.groups[month]) {
-                            const id = String(tx.id || '');
-                            if (!id || /[.#$\[\]\/]/.test(id)) throw new Error(`ID transaksi tidak valid pada ${month}; migrasi dihentikan agar data tidak salah alamat.`);
-                            if (!merged.has(id)) {
-                                const wr = await fetch(`${base}/transactionsByMonth/${month}/${encodeURIComponent(id)}.json`, { method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(tx), cache:'no-store' });
-                                if (!wr.ok) throw new Error(`Gagal menulis transaksi ${id} (${month}): HTTP ${wr.status}`);
-                                merged.set(id, tx); added++;
+                    const base = await readFirebaseRootForBackup();
+                    const pending = migrationPreview.paths.slice();
+                    for (let index = 0; index < pending.length; index++) {
+                        const path = pending[index];
+                        setMigrationProgress(`Migrasi ${path} (${index + 1}/${pending.length})…`);
+                        if (path === 'transactions') {
+                            const legacy = await requestJson('transactions');
+                            if (!Array.isArray(legacy)) throw new Error('/transactions berubah sejak pemeriksaan; migrasi dihentikan.');
+                            const groups = {};
+                            legacy.filter(Boolean).forEach((tx, i) => {
+                                if (!tx || typeof tx !== 'object' || Array.isArray(tx)) throw new Error(`Transaksi legacy indeks ${i} tidak valid.`);
+                                const month = monthOfTx(tx);
+                                if (!month) throw new Error(`Tanggal transaksi legacy indeks ${i} tidak valid; sumber tidak dihapus.`);
+                                const id = safeKey(tx.id ?? String(i));
+                                if (!groups[month]) groups[month] = {};
+                                if (groups[month][id] && stableJsonStringify(groups[month][id]) !== stableJsonStringify(tx)) throw new Error(`ID transaksi duplikat ${id} pada ${month}.`);
+                                groups[month][id] = { ...tx, id };
+                            });
+                            for (const [month, rows] of Object.entries(groups)) {
+                                const targetPath = `transactionsByMonth/${month}`;
+                                const existing = await requestJson(targetPath);
+                                if (existing !== null && (typeof existing !== 'object' || Array.isArray(existing))) throw new Error(`${targetPath} bukan OBJECT; sumber /transactions dipertahankan.`);
+                                const merged = { ...(existing || {}) };
+                                for (const [id, tx] of Object.entries(rows)) {
+                                    if (merged[id] && stableJsonStringify(merged[id]) !== stableJsonStringify(tx)) throw new Error(`Konflik ID ${id} pada ${targetPath}; sumber /transactions dipertahankan.`);
+                                    merged[id] = tx;
+                                }
+                                await putAndVerify(targetPath, merged);
                             }
+                            const verifyLegacy = await requestJson('transactions');
+                            if (!Array.isArray(verifyLegacy) || stableJsonStringify(verifyLegacy) !== stableJsonStringify(legacy)) throw new Error('/transactions berubah saat migrasi; sumber tidak dihapus.');
+                            const del = await firebaseBackupRequest('transactions', { method: 'DELETE' });
+                            if (!del.ok) throw new Error(`OBJECT bulan terverifikasi, tetapi penghapusan /transactions gagal (HTTP ${del.status}).`);
+                            if (await requestJson('transactions') !== null) throw new Error('/transactions belum kosong setelah penghapusan; periksa Firebase.');
+                            migrated.push('/transactions → transactionsByMonth (sumber ARRAY dihapus)');
+                            continue;
                         }
-                        const verify = normalizeTxList(await readMigrationJson(`${base}/transactionsByMonth/${month}.json`));
-                        const expectedIds = new Set(merged.keys()); const verifiedIds = new Set(verify.map(tx=>String(tx.id)));
-                        const missing = [...expectedIds].filter(id=>!verifiedIds.has(id));
-                        const expectedAmount = [...merged.values()].reduce((a,tx)=>a+(Number(tx.amount)||0),0);
-                        const verifiedAmount = verify.reduce((a,tx)=>a+(Number(tx.amount)||0),0);
-                        const ok = missing.length===0 && expectedIds.size===verifiedIds.size && expectedAmount===verifiedAmount;
-                        results.push({ month, sourceCount:migrationPreview.groups[month].length, targetCount:verify.length, added, amount:verifiedAmount, ok, missing:missing.length });
-                        copied += added;
-                        if (!ok) throw new Error(`Validasi ${month} belum cocok; data lama tetap dipertahankan.`);
+                        const source = await requestJson(path);
+                        if (!Array.isArray(source)) throw new Error(`${path} berubah sejak pemeriksaan atau bukan ARRAY; dilewati.`);
+                        let object = {};
+                        if (path === 'cards') {
+                            source.filter(Boolean).forEach((card, i) => {
+                                if (!card || typeof card !== 'object' || Array.isArray(card)) throw new Error(`Kartu indeks ${i} tidak valid.`);
+                                const id = safeKey(card.id);
+                                if (object[id]) throw new Error(`ID kartu duplikat: ${id}`);
+                                object[id] = { ...card, id };
+                            });
+                            normalizeCardsCollection(object);
+                        } else if (path === 'masterDrivers' || path === 'masterVehicles') {
+                            const prefix = path === 'masterDrivers' ? 'driver_' : 'vehicle_';
+                            source.forEach(value => {
+                                const name = String(value || '').trim();
+                                if (name) object[prefix + encodeURIComponent(name.toLowerCase())] = name;
+                            });
+                        } else if (path.startsWith('transactionsByMonth/')) {
+                            source.filter(Boolean).forEach((tx, i) => {
+                                if (!tx || typeof tx !== 'object' || Array.isArray(tx)) throw new Error(`Transaksi indeks ${i} tidak valid.`);
+                                const id = safeKey(tx.id ?? String(i));
+                                if (object[id]) throw new Error(`ID transaksi duplikat: ${id}`);
+                                object[id] = { ...tx, id };
+                            });
+                        } else if (path.startsWith('monthlyDepositHistory/')) {
+                            source.filter(Boolean).forEach((entry, i) => {
+                                if (!entry || typeof entry !== 'object' || Array.isArray(entry)) throw new Error(`Riwayat deposit indeks ${i} tidak valid.`);
+                                const id = safeKey(entry.id ?? `deposit_${i}`);
+                                if (object[id]) throw new Error(`ID deposit duplikat: ${id}`);
+                                object[id] = { ...entry, id };
+                            });
+                        }
+                        await putAndVerify(path, object);
+                        migrated.push(path + ' (ARRAY diganti OBJECT terverifikasi)');
                     }
-                    setMigrationReport({ status:'done', copied, invalidCount:skippedInvalid, months:results.length, rows:results, sourceCount:migrationReport?.sourceCount || migrationPreview.rows.reduce((a,r)=>a+r.oldCount,0), validCount:migrationPreview.rows.reduce((a,r)=>a+r.oldCount,0) });
-                    setMigrationProgress('Migrasi dan validasi selesai. Data di /transactions tidak dihapus.');
-                    showToastNotification('Migrasi selesai dan validasi bucket bulanan berhasil.', 'success');
-                } catch (e) { setMigrationProgress(`Migrasi berhenti: ${e.message || e}. Data lama tidak dihapus; periksa laporan lalu jalankan pemeriksaan ulang.`); showToastNotification('Migrasi belum selesai; data lama tetap dipertahankan.', 'error'); }
-                finally { setMigrationBusy(false); }
+                    setMigrationReport({ status: 'done', sourceCount: pending.length, rows: migrated.map(month => ({ month, ok: true })) });
+                    setMigrationProgress(`Migrasi selesai. ${migrated.length} node berhasil diverifikasi. ARRAY lama telah diganti atau dihapus hanya setelah verifikasi.`);
+                    setMigrationPreview(null);
+                    showToastNotification('Migrasi OBJECT selesai dan seluruh target terverifikasi.', 'success');
+                } catch (error) {
+                    setMigrationReport({ status: 'partial', sourceCount: migrated.length, rows: migrated.map(month => ({ month, ok: true })) });
+                    setMigrationProgress(`Migrasi berhenti: ${error.message || error}. Node yang belum lolos verifikasi tidak dihapus.`);
+                    showToastNotification('Migrasi berhenti; ARRAY yang belum terverifikasi dipertahankan.', 'error');
+                } finally { setMigrationBusy(false); }
             };
 
             const handleConfirmAction = async () => {
@@ -771,9 +859,8 @@
                         const response = await fetch(`https://${pid}-default-rtdb.asia-southeast1.firebasedatabase.app/${path}.json`, { cache: 'no-store', headers: { 'Accept': 'application/json' } });
                         if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
                         const data = await response.json();
-                        if (data === null) return [];
-                        if (!Array.isArray(data)) throw new Error(`${path} harus ARRAY; data OBJECT ditolak agar daftar tidak berubah bentuk.`);
-                        return normalizeMasterNames(data);
+                        if (data !== null && (typeof data !== 'object' || Array.isArray(data))) throw new Error(`${path} wajib OBJECT Firebase; format ARRAY ditolak. Jalankan migrasi satu kali terlebih dahulu.`);
+                        return data ? normalizeMasterNames(Object.values(data)) : [];
                     };
                     try {
                         const [drivers, vehicles] = await Promise.all([readList('masterDrivers'), readList('masterVehicles')]);
@@ -800,13 +887,17 @@
                 const normalized = normalizeMasterNames(values);
                 if (!firebaseProjectId) { showToastNotification('Firebase belum dikonfigurasi; master data tidak diubah.', 'error'); return false; }
                 try {
-                    const saved = await pushToCloud(path, normalized);
+                    const masterObject = Object.fromEntries(normalized.map(value => {
+                        const prefix = kind === 'driver' ? 'driver_' : 'vehicle_';
+                        return [prefix + encodeURIComponent(value.toLowerCase()), value];
+                    }));
+                    const saved = await pushToCloud(path, masterObject);
                     if (saved !== true) return false;
                     const verifyResponse = await fetch(`https://${firebaseProjectId.trim()}-default-rtdb.asia-southeast1.firebasedatabase.app/${path}.json`, { cache: 'no-store' });
                     if (!verifyResponse.ok) throw new Error(`Verifikasi Firebase HTTP ${verifyResponse.status}`);
                     const verifiedData = await verifyResponse.json();
-                    if (!Array.isArray(verifiedData) || JSON.stringify(normalizeMasterNames(verifiedData)) !== JSON.stringify(normalized)) {
-                        throw new Error('Data yang dibaca kembali tidak sama dengan data yang dikirim.');
+                    if (!verifiedData || typeof verifiedData !== 'object' || Array.isArray(verifiedData) || JSON.stringify(normalizeMasterNames(Object.values(verifiedData))) !== JSON.stringify(normalized)) {
+                        throw new Error('Data OBJECT yang dibaca kembali tidak sama dengan data yang dikirim.');
                     }
                     if (kind === 'driver') setMasterDrivers(normalized); else setMasterVehicles(normalized);
                     safeStorageSet(key, JSON.stringify(normalized));
@@ -886,8 +977,8 @@
                     const response = await fetch(url, { cache: 'no-store', headers: { 'Accept': 'application/json' } });
                     if (!response.ok) throw new Error(`Gagal membaca kartu terbaru: HTTP ${response.status}`);
                     const latest = await response.json();
-                    if (!Array.isArray(latest)) throw new Error('Firebase /cards bukan ARRAY Cloudflare; perubahan dibatalkan.');
-                    const updated = latest.map(card => String(card?.id) === String(cardId)
+                    const latestCards = normalizeCardsCollection(latest);
+                    const updated = latestCards.map(card => String(card?.id) === String(cardId)
                         ? { ...card, [field]: field === 'nopol' ? normalizePlate(value) : String(value || '').trim() }
                         : card);
                     if (!updated.some(card => String(card?.id) === String(cardId))) throw new Error('Kartu tidak ditemukan pada data terbaru Firebase.');
@@ -902,7 +993,8 @@
                     const verifyResponse = await fetch(url, { cache: 'no-store' });
                     if (!verifyResponse.ok) throw new Error(`Verifikasi kartu HTTP ${verifyResponse.status}`);
                     const verified = await verifyResponse.json();
-                    if (!Array.isArray(verified) || JSON.stringify(verified) !== JSON.stringify(updated)) throw new Error('Hasil baca ulang kartu tidak cocok dengan perubahan.');
+                    const verifiedCards = normalizeCardsCollection(verified);
+                    if (cardsCollectionSignature(verifiedCards) !== cardsCollectionSignature(updated)) throw new Error('Hasil baca ulang kartu tidak cocok dengan perubahan.');
                     setCards(updated);
                     safeStorageSet('etoll_cards', JSON.stringify(updated));
                     showToastNotification('Pasangan driver/kendaraan berhasil disimpan dan diverifikasi Firebase.', 'success');
@@ -2708,19 +2800,37 @@
                 return false;
             };
 
-            const serializeCardsAsArray = (rows) => {
-                if (!Array.isArray(rows)) throw new Error('Master kartu wajib berupa ARRAY.');
+            // State UI tetap berupa array agar kompatibel dengan komponen React,
+            // sedangkan bentuk kanonis Firebase /cards selalu OBJECT dengan key = ID kartu.
+            const normalizeCardsCollection = (data) => {
+                if (data === null || data === undefined) return [];
+                if (typeof data !== 'object' || Array.isArray(data)) throw new Error('Master /cards wajib OBJECT Firebase. Format ARRAY ditolak; jalankan migrasi satu kali terlebih dahulu.');
+                const entries = Object.entries(data).filter(([, card]) => card !== null);
                 const ids = new Set(), numbers = new Set();
-                return rows.map(card => {
-                    if (!card || typeof card !== 'object' || Array.isArray(card)) throw new Error('Elemen master kartu tidak valid.');
-                    const id = String(card.id || '').trim();
-                    const number = String(card.number || '').replace(/\D/g, '');
+                return entries.map(([key, rawCard]) => {
+                    if (!rawCard || typeof rawCard !== 'object' || Array.isArray(rawCard)) throw new Error('Elemen master kartu tidak valid.');
+                    const id = String(rawCard.id || key || '').trim();
+                    const number = String(rawCard.number || '').replace(/\D/g, '');
                     if (!id || /[.#$\[\]\/]/.test(id)) throw new Error('ID kartu tidak valid.');
                     if (number.length !== 16) throw new Error('Nomor kartu harus 16 digit.');
                     if (ids.has(id) || numbers.has(number)) throw new Error('ID atau nomor kartu duplikat.');
                     ids.add(id); numbers.add(number);
-                    return { ...card, id };
+                    return { ...rawCard, id };
                 });
+            };
+
+            const serializeCardsAsObject = (rows) => {
+                if (!Array.isArray(rows)) throw new Error('Data kartu internal harus berupa daftar yang valid.');
+                const result = {};
+                normalizeCardsCollection(rows).forEach(card => { result[card.id] = card; });
+                return result;
+            };
+
+            const cardsCollectionSignature = rows => {
+                const object = serializeCardsAsObject(rows);
+                return JSON.stringify(Object.keys(object).sort().map(key =>
+                    [key, Object.keys(object[key]).sort().map(field => [field, object[key][field]])]
+                ));
             };
 
             const pushToCloud = async (path, data) => {
@@ -2741,8 +2851,8 @@
                     // Jangan membatalkan PUT dengan AbortController: pada beberapa koneksi
                     // browser lokal, request dibatalkan sebelum Firebase mengembalikan respons.
                     const url = `https://${targetPid}-default-rtdb.asia-southeast1.firebasedatabase.app/${safePath}.json`;
-                    const payload = safePath === 'cards' ? serializeCardsAsArray(data) : data;
-                    console.info('[Firebase] Menyimpan', path, safePath === 'cards' ? '(format ARRAY Cloudflare)' : '');
+                    const payload = safePath === 'cards' ? serializeCardsAsObject(data) : data;
+                    console.info('[Firebase] Menyimpan', path, safePath === 'cards' ? '(format OBJECT keyed by card ID)' : '');
                     const response = await fetch(url, {
                         method: 'PUT',
                         headers: { 'Content-Type': 'application/json' },
@@ -2868,11 +2978,10 @@
                     })));
                     const byId = new Map();
                     txSnapshots.forEach(({month, data}) => {
-                        const list = data && typeof data === 'object'
-                            ? (Array.isArray(data)
-                                ? data.filter(Boolean).map((tx, i) => ({ ...tx, id: String(tx.id ?? i) }))
-                                : Object.entries(data).filter(([, tx]) => tx && typeof tx === 'object')
-                                    .map(([key, tx]) => ({ ...tx, id: String(tx.id ?? key) })))
+                        if (data !== null && (typeof data !== 'object' || Array.isArray(data))) throw new Error(`transactionsByMonth/${month} wajib OBJECT Firebase.`);
+                        const list = data
+                            ? Object.entries(data).filter(([, tx]) => tx && typeof tx === 'object' && !Array.isArray(tx))
+                                .map(([key, tx]) => ({ ...tx, id: String(tx.id ?? key) }))
                             : [];
                         list.forEach(tx => {
                             if (String(tx.date || '').slice(0,7) === month) byId.set(String(tx.id), tx);
@@ -2903,17 +3012,9 @@
                         const data = result.value;
                         if (path === 'spjProfile' && data) setSpjProfile(prev => ({ ...prev, ...data }));
                         if (path === 'cards') {
-                            if (!Array.isArray(data)) throw new Error('Master /cards bukan ARRAY Cloudflare. OBJECT tidak dibaca dan tidak dikonversi.');
-                            const ids = new Set(), numbers = new Set();
-                            const cloudCards = data.filter(card => {
-                                if (!card || typeof card !== 'object' || Array.isArray(card)) return false;
-                                const id = String(card.id || '').trim();
-                                const number = String(card.number || '').replace(/\D/g, '');
-                                if (!id || number.length !== 16 || ids.has(id) || numbers.has(number)) return false;
-                                ids.add(id); numbers.add(number); return true;
-                            });
-                            if (cloudCards.length !== data.filter(Boolean).length) throw new Error('Master /cards mengandung data tidak valid atau duplikat.');
+                            const cloudCards = normalizeCardsCollection(data);
                             setCards(cloudCards);
+
                         }
                         if (path === 'monthlyDeposits') setMonthlyDeposits(data && typeof data === 'object' ? data : {});
                     });
@@ -2926,8 +3027,8 @@
                             return;
                         }
                         const data = result.value;
-                        const history = Array.isArray(data) ? data.filter(Boolean) :
-                            (data && typeof data === 'object' ? Object.values(data).filter(Boolean) : []);
+                        if (data !== null && (typeof data !== 'object' || Array.isArray(data))) throw new Error(`monthlyDepositHistory/${historyMonths[index]} wajib OBJECT Firebase.`);
+                        const history = data ? Object.values(data).filter(Boolean) : [];
                         setMonthlyDepositHistory(prev => ({ ...prev, [historyMonths[index]]: history }));
                     });
 
@@ -3152,7 +3253,7 @@
                     setRestoreFile({ name: file.name, data, createdAt: parsed.createdAt || null });
                     setRestorePreview({
                         months: Object.keys(data.transactionsByMonth).filter(key => /^\d{4}-\d{2}$/.test(key)).length,
-                        cards: Array.isArray(data.cards) ? data.cards.length : (data.cards && typeof data.cards === 'object' ? Object.keys(data.cards).length : 0),
+                        cards: data.cards && typeof data.cards === 'object' && !Array.isArray(data.cards) ? Object.keys(data.cards).length : 0,
                         nodes: Object.keys(data).length
                     });
                     showToastNotification('File backup valid. Belum ada data Firebase yang diubah.', 'success');
@@ -4612,7 +4713,13 @@
                             <section className="max-w-5xl mx-auto p-4 sm:p-6 space-y-5">
                                 <div className="p-5 rounded-2xl border border-emerald-700/50 bg-slate-900/80">
                                     <h2 className="text-lg font-black text-emerald-300 flex items-center gap-2"><i className="fa-solid fa-shield-halved"></i> Backup & Pemulihan Database JSON</h2>
-                                    <p className="text-sm text-slate-300 mt-2">Menyimpan seluruh isi Firebase Realtime Database ke komputer dalam satu file JSON. Struktur data saat ini dipertahankan; fitur ini tidak melakukan migrasi ARRAY/OBJECT.</p>
+                                    <p className="text-sm text-slate-300 mt-2">Backup seluruh database Firebase dan migrasi node ARRAY lama ke OBJECT. Penghapusan sumber hanya dilakukan setelah data OBJECT dibaca ulang dan cocok.</p>
+                                    <div className="mt-4 flex flex-wrap gap-3">
+                                        <button onClick={inspectMigration} disabled={backupBusy || migrationBusy} className="px-4 py-3 rounded-xl bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white text-sm font-bold">Periksa ARRAY</button>
+                                        <button onClick={runMigration} disabled={backupBusy || migrationBusy || !migrationPreview} className="px-4 py-3 rounded-xl bg-sky-700 hover:bg-sky-600 disabled:opacity-50 text-white text-sm font-bold">{migrationBusy ? 'Migrasi…' : 'Migrasikan ke OBJECT'}</button>
+                                    </div>
+                                    {migrationProgress && <p className="text-xs text-slate-300 mt-2">{migrationProgress}</p>}
+                                    {migrationReport && <p className="text-xs text-slate-400 mt-1">Node terdeteksi/diproses: {migrationReport.sourceCount || 0}</p>}
                                     <div className="mt-4 flex flex-wrap gap-3">
                                         <button onClick={handleDownloadBackup} disabled={backupBusy} className="px-4 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-sm font-bold"><i className="fa-solid fa-download mr-2"></i>{backupBusy ? 'Memproses…' : 'Download Backup JSON'}</button>
                                     </div>
@@ -4741,7 +4848,8 @@
                                                         const response = await fetch(url, { cache: 'no-store' });
                                                         if (!response.ok) throw new Error(`HTTP ${response.status}`);
                                                         const data = await response.json();
-                                                        const history = Array.isArray(data) ? data.filter(Boolean) : (data && typeof data === 'object' ? Object.values(data).filter(Boolean) : []);
+                                                        if (data !== null && (typeof data !== 'object' || Array.isArray(data))) throw new Error(`monthlyDepositHistory/${m} wajib OBJECT Firebase.`);
+                                                        const history = data ? Object.values(data).filter(Boolean) : [];
                                                         setMonthlyDepositHistory(prev => ({ ...prev, [m]: history }));
                                                     } catch (err) { showToastNotification('Riwayat bulan tersebut belum berhasil dimuat dari Firebase.', 'error'); }
                                                 }
