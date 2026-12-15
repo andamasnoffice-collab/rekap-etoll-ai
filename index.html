@@ -3089,7 +3089,11 @@
                 const token = await authUser.getIdToken();
                 if (!token) throw new Error('Firebase ID token tidak tersedia. Silakan login ulang.');
                 const base = `https://${firebaseProjectId.trim()}-default-rtdb.asia-southeast1.firebasedatabase.app`;
-                const url = new URL(`${base}/${path}.json`);
+                // Pisahkan query dari path sebelum menambahkan akhiran .json.
+                // Contoh: transactionsByMonth?shallow=true menjadi
+                // /transactionsByMonth.json?shallow=true (bukan ?shallow=true.json).
+                const [nodePath, queryString = ''] = String(path || '').split('?');
+                const url = new URL(`${base}/${nodePath}.json${queryString ? `?${queryString}` : ''}`);
                 url.searchParams.set('auth', token);
                 const headers = new Headers(options.headers || {});
                 headers.set('Accept', 'application/json');
