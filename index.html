@@ -579,40 +579,81 @@ function normalizeCardsCollection(data) {
 }
 
 
-function MasterDataTab({ isAdminMode, cards, setCards, transactions, setTransactions, setMonthlyDeposits, firebaseProjectId, fetchCloudData, showToastNotification, handleAddCard, deletedCardNumbers, setDeletedCardNumbers, pushToCloud }) {
+function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, setTransactions, setMonthlyDeposits, firebaseProjectId, fetchCloudData, showToastNotification, handleAddCard, deletedCardNumbers, setDeletedCardNumbers, pushToCloud }) {
             const [cardDrafts, setCardDrafts] = React.useState({});
             const [cardSaveBusy, setCardSaveBusy] = React.useState(false);
             const cardDraftDirty = Object.keys(cardDrafts).length > 0;
             const stageCardField = (cardId, field, value) => setCardDrafts(prev => ({...prev, [String(cardId)]: {...(prev[String(cardId)] || {}), [field]: value}}));
+            const getMasterFirebaseToken = async () => {
+                if (!isAdminMode || !authUser || authUser.isAnonymous === true || typeof authUser.getIdToken !== 'function') {
+                    throw new Error('Sesi Firebase Admin tidak tersedia. Silakan login ulang.');
+                }
+                const token = await authUser.getIdToken();
+                if (!token) throw new Error('Token Firebase Admin tidak tersedia.');
+                return token;
+            };
+            const readMasterFirebaseObject = async path => {
+                const token = await getMasterFirebaseToken();
+                const url = new URL('https://' + String(firebaseProjectId || '').trim() + '-default-rtdb.asia-southeast1.firebasedatabase.app/' + path + '.json');
+                url.searchParams.set('auth', token);
+                const response = await fetch(url.toString(), { cache: 'no-store', headers: { 'Accept': 'application/json' } });
+                if (!response.ok) throw new Error('Firebase ' + path + ' HTTP ' + response.status);
+                const data = await response.json();
+                if (data !== null && (typeof data !== 'object' || Array.isArray(data))) throw new Error(path + ' wajib OBJECT Firebase; ARRAY ditolak.');
+                return data || {};
+            };
             const savePendingCardChanges = async () => {
                 if (!isAdminMode || !cardDraftDirty || cardSaveBusy) return false;
                 setCardSaveBusy(true);
+                const written = [];
                 try {
-                    const updatedCards = cards.map(card => ({...card, ...(cardDrafts[String(card.id)] || {})}));
-                    const plates = new Set();
+                    if (!String(firebaseProjectId || '').trim()) throw new Error('Firebase Project ID belum tersedia.');
+                    // Selalu ambil kondisi terbaru dari Firebase; jangan memakai snapshot kartu yang mungkin sudah usang.
+                    const latestObject = await readMasterFirebaseObject('cards');
+                    const latestCards = normalizeCardsCollection(latestObject);
+                    const draftIds = Object.keys(cardDrafts);
+                    const latestById = new Map(latestCards.map(card => [String(card.id), card]));
+                    for (const id of draftIds) {
+                        if (!latestById.has(String(id))) throw new Error('Kartu ' + id + ' tidak ditemukan di Firebase terbaru. Muat ulang data sebelum mengubah pasangan.');
+                        latestById.set(String(id), { ...latestById.get(String(id)), ...cardDrafts[id] });
+                    }
+                    const updatedCards = [...latestById.values()];
+                    const plates = new Map();
                     updatedCards.forEach(card => {
                         const plate = String(card.nopol || '').trim().toUpperCase().replace(/\s+/g, ' ');
-                        if (plate && plates.has(plate)) throw new Error('Nopol '+plate+' digunakan pada lebih dari satu kartu.');
-                        if (plate) plates.add(plate);
+                        if (plate && plates.has(plate)) throw new Error('Nopol ' + plate + ' digunakan pada lebih dari satu kartu.');
+                        if (plate) plates.set(plate, card.id);
                     });
-                    if (await pushToCloud('cards', updatedCards) !== true) throw new Error('Firebase tidak mengonfirmasi penyimpanan.');
-                    const verifyToken = await authUser.getIdToken();
-                    if (!verifyToken) throw new Error('Token Firebase Admin tidak tersedia untuk verifikasi.');
-                    const verifyUrl = new URL('https://'+firebaseProjectId.trim()+'-default-rtdb.asia-southeast1.firebasedatabase.app/cards.json');
-                    verifyUrl.searchParams.set('auth', verifyToken);
-                    const response = await fetch(verifyUrl.toString(), {cache:'no-store', headers:{'Accept':'application/json'}});
-                    if (!response.ok) throw new Error('Verifikasi Firebase HTTP '+response.status);
-                    const verified = normalizeCardsCollection((await response.json()) || {});
-                    const signature = list => JSON.stringify(list.map(c => ({id:String(c.id),number:String(c.number||'').replace(/\D/g,''),label:String(c.label||''),nopol:String(c.nopol||'').trim().toUpperCase().replace(/\s+/g,' ')})).sort((a,b)=>a.id.localeCompare(b.id)));
-                    if (signature(verified) !== signature(updatedCards)) throw new Error('Data Firebase berbeda dari data yang dikirim.');
+                    for (const id of draftIds) {
+                        const nextCard = latestById.get(String(id));
+                        const previousCard = latestCards.find(card => String(card.id) === String(id));
+                        if (JSON.stringify(previousCard) === JSON.stringify(nextCard)) continue;
+                        if (await pushToCloud('cards/' + id, nextCard) !== true) throw new Error('Gagal menyimpan kartu ' + (nextCard.number || id) + '.');
+                        written.push({ id: String(id), previous: previousCard });
+                    }
+                    const verifiedObject = await readMasterFirebaseObject('cards');
+                    const verified = normalizeCardsCollection(verifiedObject);
+                    const verifiedById = new Map(verified.map(card => [String(card.id), card]));
+                    for (const id of draftIds) {
+                        const expected = latestById.get(String(id));
+                        const actual = verifiedById.get(String(id));
+                        if (!actual || cardsCollectionSignature(actual) !== cardsCollectionSignature(expected)) {
+                            throw new Error('Verifikasi Firebase gagal untuk kartu ' + (expected?.number || id) + '.');
+                        }
+                    }
                     setCards(verified);
                     safeStorageSet('etoll_cards', JSON.stringify(verified));
                     setCardDrafts({});
-                    showToastNotification('Pasangan kartu berhasil disimpan dan diverifikasi di Firebase.', 'success');
+                    showToastNotification('Pasangan kartu berhasil disimpan dan diverifikasi dari Firebase terbaru.', 'success');
                     return true;
                 } catch (error) {
+                    // Kembalikan hanya record yang sempat ditulis; kartu lain tidak disentuh.
+                    for (const item of written.reverse()) {
+                        try { await pushToCloud('cards/' + item.id, item.previous); }
+                        catch (rollbackError) { console.error('[Pairing] Rollback gagal:', item.id, rollbackError); }
+                    }
                     console.error('[Pairing] Simpan gagal:', error);
-                    showToastNotification('Gagal menyimpan: '+(error.message || error)+'. Draft tetap tersedia.', 'error');
+                    showToastNotification('Gagal menyimpan pasangan: ' + (error.message || error) + '. Perubahan draft tetap tersedia.', 'error');
                     return false;
                 } finally { setCardSaveBusy(false); }
             };
@@ -744,11 +785,8 @@ function MasterDataTab({ isAdminMode, cards, setCards, transactions, setTransact
                         return;
                     }
                     const readList = async path => {
-                        const response = await fetch(`https://${pid}-default-rtdb.asia-southeast1.firebasedatabase.app/${path}.json`, { cache: 'no-store', headers: { 'Accept': 'application/json' } });
-                        if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
-                        const data = await response.json();
-                        if (data !== null && (typeof data !== 'object' || Array.isArray(data))) throw new Error(`${path} wajib OBJECT Firebase; format ARRAY ditolak. Jalankan migrasi satu kali terlebih dahulu.`);
-                        return data ? normalizeMasterNames(Object.values(data)) : [];
+                        const data = await readMasterFirebaseObject(path);
+                        return normalizeMasterNames(Object.values(data));
                     };
                     try {
                         const [drivers, vehicles] = await Promise.all([readList('masterDrivers'), readList('masterVehicles')]);
@@ -783,9 +821,7 @@ function MasterDataTab({ isAdminMode, cards, setCards, transactions, setTransact
                     }));
                     const saved = await pushToCloud(path, masterObject);
                     if (saved !== true) return false;
-                    const verifyResponse = await fetch(`https://${firebaseProjectId.trim()}-default-rtdb.asia-southeast1.firebasedatabase.app/${path}.json`, { cache: 'no-store' });
-                    if (!verifyResponse.ok) throw new Error(`Verifikasi Firebase HTTP ${verifyResponse.status}`);
-                    const verifiedData = await verifyResponse.json();
+                    const verifiedData = await readMasterFirebaseObject(path);
                     if (!verifiedData || typeof verifiedData !== 'object' || Array.isArray(verifiedData) || JSON.stringify(normalizeMasterNames(Object.values(verifiedData))) !== JSON.stringify(normalized)) {
                         throw new Error('Data OBJECT yang dibaca kembali tidak sama dengan data yang dikirim.');
                     }
@@ -3677,11 +3713,24 @@ function MasterDataTab({ isAdminMode, cards, setCards, transactions, setTransact
                 };
                 const updatedCards = existing ? cards.map(card => String(card.id) === String(existing.id) ? updatedCard : card) : [...cards, updatedCard];
                 try {
-                    const saved = await pushToCloud('cards', updatedCards);
-                    if (saved !== true) throw new Error('Firebase tidak mengonfirmasi penyimpanan master kartu.');
-                    setCards(updatedCards);
-                    safeStorageSet('etoll_cards', JSON.stringify(updatedCards));
-                    showToastNotification('Perubahan driver/kendaraan SPJ berhasil disimpan dan disamakan dengan master kartu.', 'success');
+                    if (!authUser || authUser.isAnonymous === true) throw new Error('Sesi Firebase Admin tidak tersedia. Silakan login ulang.');
+                    const token = await authUser.getIdToken();
+                    const cardId = String(updatedCard.id || '').trim();
+                    if (!token || !cardId || /[.#$\[\]\/]/.test(cardId)) throw new Error('ID kartu atau token Admin tidak valid.');
+                    const url = new URL(`https://${firebaseProjectId.trim()}-default-rtdb.asia-southeast1.firebasedatabase.app/cards/${cardId}.json`);
+                    url.searchParams.set('auth', token);
+                    const response = await fetch(url.toString(), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(updatedCard), cache: 'no-store' });
+                    if (!response.ok) throw new Error('Firebase menyimpan kartu HTTP ' + response.status);
+                    const verifyUrl = new URL(`https://${firebaseProjectId.trim()}-default-rtdb.asia-southeast1.firebasedatabase.app/cards/${cardId}.json`);
+                    verifyUrl.searchParams.set('auth', token);
+                    const verifyResponse = await fetch(verifyUrl.toString(), { cache: 'no-store', headers: { 'Accept': 'application/json' } });
+                    if (!verifyResponse.ok) throw new Error('Verifikasi kartu SPJ HTTP ' + verifyResponse.status);
+                    const verifiedCard = await verifyResponse.json();
+                    if (!verifiedCard || Array.isArray(verifiedCard) || cardsCollectionSignature(verifiedCard) !== cardsCollectionSignature(updatedCard)) throw new Error('Data kartu SPJ berbeda dari data yang dikirim.');
+                    const nextCards = existing ? cards.map(card => String(card.id) === String(existing.id) ? verifiedCard : card) : [...cards, verifiedCard];
+                    setCards(nextCards);
+                    safeStorageSet('etoll_cards', JSON.stringify(nextCards));
+                    showToastNotification('Perubahan driver/kendaraan SPJ berhasil disimpan dan diverifikasi pada master kartu Firebase.', 'success');
                     return true;
                 } catch (error) {
                     console.error('[SPJ] Gagal menyimpan perubahan kartu:', error);
@@ -4926,6 +4975,7 @@ function MasterDataTab({ isAdminMode, cards, setCards, transactions, setTransact
 
                         {activeTab === 'master_data' && (
                             <MasterDataTab 
+                                authUser={authUser}
                                 cards={cards} 
                                 setCards={setCards} 
                                 transactions={transactions} 
