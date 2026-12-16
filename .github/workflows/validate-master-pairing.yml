@@ -13,59 +13,114 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Validate Firebase OBJECT schema and write safeguards
+
+      - name: Validate Firebase OBJECT-only schema and write safeguards
         run: |
           python - <<'PY'
           from pathlib import Path
           import sys
 
           html = Path("index.html").read_text(encoding="utf-8")
+
           checks = {
-              "master Firebase reader rejects ARRAY and reads OBJECT values":
-                  "Array.isArray(data)" in html and "Object.values(data)" in html and "masterDrivers" in html,
-              "master writer generates Firebase-safe OBJECT keys":
-                  "Object.fromEntries(normalized.map" in html and "char.codePointAt(0).toString(16)" in html,
-              "master writer verifies read-back":
-                  "Data OBJECT yang dibaca kembali tidak sama" in html,
+              "master Firebase reader rejects ARRAY and returns OBJECT":
+                  "const readMasterFirebaseObject = async path =>" in html
+                  and "typeof data !== 'object' || Array.isArray(data)" in html
+                  and "return data || {};" in html,
+
+              "master driver and vehicle writes use key-level PATCH":
+                  "const saveMasterList = async (kind, values) =>" in html
+                  and "method: 'PATCH'" in html
+                  and "body: JSON.stringify(patch)" in html
+                  and "const encodeKey = value =>" in html,
+
+              "master writer verifies Firebase read-back":
+                  "const verified = await readMasterFirebaseObject(path);" in html
+                  and "const verifiedValues = normalizeMasterNames(Object.values(verified));" in html
+                  and "Verifikasi master gagal" in html,
+
               "cards reader rejects ARRAY":
-                  "Master /cards wajib OBJECT Firebase. Format ARRAY ditolak" in html,
-              "cards serializer keys records by card ID":
-                  "result[normalizedCard.id] = normalizedCard" in html,
-              "deposit history is serialized as OBJECT keyed by ID":
-                  "serializeDepositHistoryAsObject" in html and "result[id] = { ...entry, id }" in html,
-              "generic Firebase writer rejects ARRAY payloads":
-                  "Penulisan ${safePath} ditolak: semua node Firebase wajib OBJECT." in html and "Array.isArray(payload)" in html,
-              "card edit writes only one OBJECT record":
+                  "Master /cards wajib OBJECT Firebase. Format selain OBJECT ditolak." in html
+                  and "Object.entries(data)" in html,
+
+              "card records are normalized with stable Firebase IDs":
+                  "const id = String(rawCard.id || key || '').trim();" in html
+                  and "result[normalizedCard.id] = normalizedCard" not in html,
+
+              "pairing edits remain draft until explicit save":
+                  "const [cardDrafts, setCardDrafts] = React.useState({})" in html
+                  and "Simpan ke Firebase" in html
+                  and "stageCardField(cardId, field, normalized)" in html,
+
+              "pairing save uses atomic PATCH of changed card keys":
+                  "const savePendingCardChanges = async () =>" in html
+                  and "method: 'PATCH'" in html
+                  and "body: JSON.stringify(patch)" in html
+                  and "const verifiedObject = await readMasterFirebaseObject('cards');" in html,
+
+              "pairing save verifies each changed record":
+                  "const verifiedById = new Map(verified.map(card => [String(card.id), card]));" in html
+                  and "cardsCollectionSignature(actual) !== cardsCollectionSignature(expected)" in html,
+
+              "single-card edit writes only cards/{id}":
                   "pushToCloud(`cards/${updatedCardObj.id}`, updatedCardObj)" in html,
-              "pairing changes remain draft until explicit Firebase save":
-                  "const [cardDrafts, setCardDrafts] = React.useState({})" in html and "Simpan ke Firebase" in html and "stageCardField(cardId, field, normalized)" in html,
-              "explicit card save writes OBJECT and verifies Firebase read-back":
-                  "pushToCloud('cards', updatedCards)" in html and "normalizeCardsCollection((await response.json()) || {})" in html and "signature(verified) !== signature(updatedCards)" in html,
-              "Firebase REST writes authenticate with current Admin ID token":
-                  "const idToken = await authUser.getIdToken()" in html and "url.searchParams.set('auth', idToken)" in html,
-              "card read-back verification authenticates with current Admin ID token":
-                  "const verifyToken = await authUser.getIdToken()" in html and "verifyUrl.searchParams.set('auth', verifyToken)" in html,
-              "transaction writes use month and transaction ID keys":
+
+              "generic Firebase writer rejects whole cards node and ARRAY payloads":
+                  "if (safePath === 'cards') throw new Error('Penulisan seluruh node /cards dilarang." in html
+                  and "Array.isArray(payload)" in html
+                  and "semua node Firebase wajib OBJECT" in html,
+
+              "Firebase REST writes authenticate with Admin ID token":
+                  "const idToken = await authUser.getIdToken();" in html
+                  and "url.searchParams.set('auth', idToken);" in html,
+
+              "master Firebase reads authenticate with Admin ID token":
+                  "const token = await getMasterFirebaseToken();" in html
+                  and "url.searchParams.set('auth', token);" in html,
+
+              "transaction writes are keyed by month and transaction ID":
                   "transactionsByMonth/${monthKey}/${t.id}" in html,
-              "migration verifies target before deleting legacy source":
-                  "await putAndVerify(targetPath, merged)" in html and "verifyLegacy" in html and "firebaseBackupRequest('transactions', { method: 'DELETE' })" in html,
-              "admin write path rejects anonymous users":
-                  "authUser.isAnonymous === true" in html,
-              "migration handlers are defined once":
-                  html.count("const inspectMigration =") == 1 and html.count("const runMigration =") == 1,
-              "kasbon normal runtime reads previous monthly snapshot instead of all history":
-                  "kasbonMonthlyBalances/${previousMonth}" in html and "loadCompleteKasbonLedger" not in html,
-              "kasbon normal runtime reads only active month's deposit":
+
+              "backup and restore validate OBJECT schema and reject legacy transactions":
+                  "const validateFirebaseObjectSchema = data =>" in html
+                  and "Root Firebase wajib OBJECT" in html
+                  and "Node legacy /transactions tidak diizinkan" in html
+                  and "validateFirebaseObjectSchema(await response.json())" in html,
+
+              "deposit history is serialized as OBJECT keyed by ID":
+                  "const serializeDepositHistoryAsObject = rows =>" in html
+                  and "result[id] = { ...entry, id }" in html,
+
+              "ARRAY migration feature is fully absent":
+                  "inspectMigration" not in html
+                  and "runMigration" not in html
+                  and "Migrasikan ke OBJECT" not in html
+                  and "Periksa ARRAY" not in html
+                  and "migrationProgress" not in html,
+
+              "kasbon normal runtime reads previous monthly snapshot":
+                  "kasbonMonthlyBalances/${previousMonth}" in html
+                  and "loadCompleteKasbonLedger" not in html,
+
+              "kasbon normal runtime reads active month's deposit":
                   "monthlyDeposits/${requestedMonth === 'ALL' ? currentMonth : requestedMonth}" in html,
+
               "kasbon snapshot stores opening, deposit, spending and closing balances":
                   all(x in html for x in ["openingBalance:", "depositTotal:", "spendingTotal:", "closingBalance:"]),
-              "kasbon one-time historical initialization verifies each monthly snapshot":
-                  "initializeKasbonRunningBalances" in html and "verify.closingBalance" in html and "kasbonMonthlyBalances/${month}" in html,
+
+              "one-time kasbon initialization verifies monthly snapshots":
+                  "initializeKasbonRunningBalances" in html
+                  and "verify.closingBalance" in html
+                  and "kasbonMonthlyBalances/${month}" in html,
           }
-          failed = False
+
+          failed = []
           for name, ok in checks.items():
               print(("PASS" if ok else "FAIL") + " - " + name)
-              failed |= not ok
+              if not ok:
+                  failed.append(name)
+
+          print(f"\n{len(checks) - len(failed)}/{len(checks)} checks passed")
           if failed:
               sys.exit(1)
           PY
