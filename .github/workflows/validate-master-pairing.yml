@@ -37,8 +37,14 @@ jobs:
                   "Penulisan ${safePath} ditolak: semua node Firebase wajib OBJECT." in html and "Array.isArray(payload)" in html,
               "card edit writes only one OBJECT record":
                   "pushToCloud(`cards/${updatedCardObj.id}`, updatedCardObj)" in html,
-              "pairing edit writes and verifies one OBJECT record":
-                  "pushToCloud(`cards/${updatedCard.id}`, updatedCard)" in html and "cardsCollectionSignature([verifiedCard])" in html,
+              "pairing changes remain draft until explicit Firebase save":
+                  "const [cardDrafts, setCardDrafts] = React.useState({})" in html and "Simpan ke Firebase" in html and "stageCardField(cardId, field, normalized)" in html,
+              "explicit card save writes OBJECT and verifies Firebase read-back":
+                  "pushToCloud('cards', updatedCards)" in html and "normalizeCardsCollection((await response.json()) || {})" in html and "signature(verified) !== signature(updatedCards)" in html,
+              "Firebase REST writes authenticate with current Admin ID token":
+                  "const idToken = await authUser.getIdToken()" in html and "url.searchParams.set('auth', idToken)" in html,
+              "card read-back verification authenticates with current Admin ID token":
+                  "const verifyToken = await authUser.getIdToken()" in html and "verifyUrl.searchParams.set('auth', verifyToken)" in html,
               "transaction writes use month and transaction ID keys":
                   "transactionsByMonth/${monthKey}/${t.id}" in html,
               "migration verifies target before deleting legacy source":
