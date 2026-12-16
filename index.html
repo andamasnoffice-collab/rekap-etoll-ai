@@ -684,27 +684,25 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
 
                 if (type === 'DELETE_CARD') {
                     const cleanNum = (payload.number || '').replace(/\D/g, '');
-                    const updatedCards = cards.filter(c => String(c.id) !== String(payload.id));
-                    if (updatedCards.length === cards.length) {
-                        showToastNotification('Kartu tidak ditemukan pada daftar aktif. Segarkan data lalu coba lagi.', 'error');
-                        setSecurityModal(null); setPasswordInput(''); setPassError('');
-                        return;
+                    try {
+                        const latestCards = normalizeCardsCollection(await readMasterFirebaseObject('cards'));
+                        const target = latestCards.find(card => String(card.id) === String(payload.id));
+                        if (!target) throw new Error('Kartu tidak ditemukan pada data Firebase terbaru. Segarkan data lalu coba lagi.');
+                        if (await pushToCloud('cards/' + target.id, null) !== true) throw new Error('Firebase tidak mengonfirmasi penghapusan kartu.');
+                        const verified = normalizeCardsCollection(await readMasterFirebaseObject('cards'));
+                        if (verified.some(card => String(card.id) === String(target.id))) throw new Error('Kartu masih ditemukan setelah perintah hapus.');
+                        setCards(verified);
+                        if (cleanNum) {
+                            const newDeleted = [...new Set([...deletedCardNumbers, cleanNum])];
+                            setDeletedCardNumbers(newDeleted);
+                            safeStorageSet('etoll_deleted_cards', JSON.stringify(newDeleted));
+                        }
+                        safeStorageSet('etoll_cards', JSON.stringify(verified));
+                        showToastNotification(`Kartu (${payload.number}) berhasil dihapus dan diverifikasi di Firebase.`, 'success');
+                    } catch (error) {
+                        console.error('[Kartu] Hapus gagal:', error);
+                        showToastNotification('Penghapusan kartu gagal: ' + (error.message || error), 'error');
                     }
-                    const saved = await pushToCloud('cards', updatedCards);
-                    if (saved !== true) {
-                        showToastNotification('Penghapusan kartu gagal dikonfirmasi Firebase. Data lama dipertahankan.', 'error');
-                        setSecurityModal(null); setPasswordInput(''); setPassError('');
-                        return;
-                    }
-                    setCards(updatedCards);
-                    if (cleanNum) {
-                        const newDeleted = [...new Set([...deletedCardNumbers, cleanNum])];
-                        setDeletedCardNumbers(newDeleted);
-                        safeStorageSet('etoll_deleted_cards', JSON.stringify(newDeleted));
-                    }
-                    safeStorageSet('etoll_cards', JSON.stringify(updatedCards));
-                    showToastNotification(`Kartu (${payload.number}) berhasil dihapus dan dikonfirmasi Firebase.`, 'success');
-
                 }
 
                 setSecurityModal(null);
@@ -754,15 +752,20 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                     showToastNotification('Edit kartu dibatalkan karena riwayat transaksi gagal disimpan. Data transaksi sebelumnya dipulihkan.', 'error');
                     return;
                 }
-                if (await pushToCloud(`cards/${updatedCardObj.id}`, updatedCardObj) !== true) {
+                try {
+                    if (await pushToCloud(`cards/${updatedCardObj.id}`, updatedCardObj) !== true) throw new Error('Firebase menolak perubahan kartu.');
+                    const verifiedCards = normalizeCardsCollection(await readMasterFirebaseObject('cards'));
+                    const verifiedCard = verifiedCards.find(card => String(card.id) === String(updatedCardObj.id));
+                    if (!verifiedCard || cardsCollectionSignature(verifiedCard) !== cardsCollectionSignature(updatedCardObj)) throw new Error('Verifikasi perubahan kartu gagal.');
+                    setCards(verifiedCards); safeStorageSet('etoll_cards', JSON.stringify(verifiedCards));
+                } catch (error) {
                     await Promise.all(linkedTxs.map(t => {
                         const monthKey = String(t.date || '').slice(0, 7);
                         return /^\d{4}-\d{2}$/.test(monthKey) && t.id ? pushToCloud(`transactionsByMonth/${monthKey}/${t.id}`, t) : Promise.resolve(false);
                     }));
-                    showToastNotification('Edit kartu gagal dikonfirmasi Firebase. Data kartu dan transaksi dipulihkan.', 'error');
+                    showToastNotification('Edit kartu dibatalkan: ' + (error.message || error) + '. Riwayat transaksi dipulihkan.', 'error');
                     return;
                 }
-                setCards(updatedCards); safeStorageSet('etoll_cards', JSON.stringify(updatedCards));
                 if (txUpdates.length) { const changed = new Map(txUpdates.map(t => [String(t.id), t])); setTransactions(transactions.map(t => changed.get(String(t.id)) || t)); }
                 setEditingCard(null);
                 showToastNotification('Data kartu berhasil disimpan dan dikonfirmasi Firebase.', 'success');
@@ -3128,17 +3131,22 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                 };
                 const updated = [...cards, newCard];
                 setCards(updated);
-                pushToCloud('cards', updated).then(saved => {
-                    if (saved !== true) {
+                (async () => {
+                    try {
+                        if (await pushToCloud('cards/' + newCard.id, newCard) !== true) throw new Error('Firebase menolak penyimpanan kartu.');
+                        const token = await authUser.getIdToken();
+                        const verifyUrl = new URL(`https://${firebaseProjectId.trim()}-default-rtdb.asia-southeast1.firebasedatabase.app/cards/${newCard.id}.json`);
+                        verifyUrl.searchParams.set('auth', token);
+                        const response = await fetch(verifyUrl.toString(), { cache: 'no-store', headers: { 'Accept': 'application/json' } });
+                        if (!response.ok) throw new Error('Verifikasi kartu HTTP ' + response.status);
+                        const verified = await response.json();
+                        if (!verified || cardsCollectionSignature(verified) !== cardsCollectionSignature(newCard)) throw new Error('Data kartu baru berbeda dari yang dikirim.');
+                        showToastNotification(`Kartu baru (${formattedNum}) berhasil disimpan dan diverifikasi di Firebase.`, 'success');
+                    } catch (error) {
                         setCards(previous => previous.filter(card => card.id !== newCard.id));
-                        showToastNotification('Kartu belum tersimpan di Firebase; perubahan lokal dibatalkan.', 'error');
-                    } else {
-                        showToastNotification(`Kartu baru (${formattedNum}) berhasil disimpan di Firebase.`, 'success');
+                        showToastNotification(`Gagal menyimpan kartu: ${error.message || error}`, 'error');
                     }
-                }).catch(error => {
-                    setCards(previous => previous.filter(card => card.id !== newCard.id));
-                    showToastNotification(`Gagal menyimpan kartu: ${error.message || error}`, 'error');
-                });
+                })();
                 return newCard;
             };
 
