@@ -579,7 +579,7 @@ function normalizeCardsCollection(data) {
 }
 
 
-function MasterDataTab({ isAdminMode, cards, setCards, transactions, setTransactions, setMonthlyDeposits, firebaseProjectId, fetchCloudData, showToastNotification, handleAddCard, deletedCardNumbers, setDeletedCardNumbers, pushToCloud }) {
+function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, setTransactions, setMonthlyDeposits, firebaseProjectId, fetchCloudData, showToastNotification, handleAddCard, deletedCardNumbers, setDeletedCardNumbers, pushToCloud }) {
             const [cardDrafts, setCardDrafts] = React.useState({});
             const [cardSaveBusy, setCardSaveBusy] = React.useState(false);
             const cardDraftDirty = Object.keys(cardDrafts).length > 0;
@@ -4926,6 +4926,7 @@ function MasterDataTab({ isAdminMode, cards, setCards, transactions, setTransact
 
                         {activeTab === 'master_data' && (
                             <MasterDataTab 
+                                authUser={authUser}
                                 cards={cards} 
                                 setCards={setCards} 
                                 transactions={transactions} 
