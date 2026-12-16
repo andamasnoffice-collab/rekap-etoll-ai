@@ -845,32 +845,25 @@ function MasterDataTab({ isAdminMode, cards, setCards, transactions, setTransact
                 if (!isAdminMode) { showToastNotification('Login Firebase Admin diperlukan untuk mengubah pasangan kartu.', 'error'); return false; }
                 if (!['label', 'nopol'].includes(field)) return false;
                 try {
-                    // Ambil snapshot terbaru dari Firebase sebelum mengubah relasi agar state React yang
-                    // tertinggal tidak menimpa perubahan kartu lain yang baru saja disimpan.
-                    const url = `https://${firebaseProjectId.trim()}-default-rtdb.asia-southeast1.firebasedatabase.app/cards.json`;
-                    const response = await fetch(url, { cache: 'no-store', headers: { 'Accept': 'application/json' } });
-                    if (!response.ok) throw new Error(`Gagal membaca kartu terbaru: HTTP ${response.status}`);
-                    const latest = await response.json();
-                    const latestCards = normalizeCardsCollection(latest);
-                    const targetCard = latestCards.find(card => String(card?.id) === String(cardId));
-                    if (!targetCard) throw new Error('Kartu tidak ditemukan pada data terbaru Firebase.');
-                    const updatedCard = { ...targetCard, [field]: field === 'nopol' ? normalizePlate(value) : String(value || '').trim() };
-                    if (field === 'nopol' && value) {
-                        const selectedPlate = normalizePlate(value);
-                        if (latestCards.some(card => String(card.id) !== String(cardId) && normalizePlate(card.nopol) === selectedPlate)) {
-                            throw new Error(`Nopol ${selectedPlate} sudah digunakan pada kartu lain.`);
-                        }
+                    // cards sudah dimuat dan dinormalisasi dari Firebase. Simpan hanya node kartu
+                    // yang dipilih agar tidak memerlukan pembacaan ulang seluruh /cards.
+                    const currentCard = cards.find(card => String(card?.id) === String(cardId));
+                    if (!currentCard) throw new Error('Kartu tidak ditemukan pada data aplikasi. Muat ulang data Firebase lalu coba lagi.');
+                    const normalizedValue = field === 'nopol' ? normalizePlate(value) : String(value || '').trim();
+                    if (field === 'nopol' && normalizedValue) {
+                        const duplicate = cards.some(card =>
+                            String(card.id) !== String(cardId) &&
+                            normalizePlate(card.nopol) === normalizedValue
+                        );
+                        if (duplicate) throw new Error(`Nopol ${normalizedValue} sudah digunakan pada kartu lain.`);
                     }
+                    const updatedCard = { ...currentCard, [field]: normalizedValue };
                     const saved = await pushToCloud(`cards/${updatedCard.id}`, updatedCard);
                     if (saved !== true) throw new Error('Firebase belum mengonfirmasi penyimpanan.');
-                    const verifyResponse = await fetch(`https://${firebaseProjectId.trim()}-default-rtdb.asia-southeast1.firebasedatabase.app/cards/${updatedCard.id}.json`, { cache: 'no-store' });
-                    if (!verifyResponse.ok) throw new Error(`Verifikasi kartu HTTP ${verifyResponse.status}`);
-                    const verifiedCard = await verifyResponse.json();
-                    if (!verifiedCard || cardsCollectionSignature(verifiedCard) !== cardsCollectionSignature(updatedCard)) throw new Error('Hasil baca ulang kartu tidak cocok dengan perubahan.');
                     const updated = cards.map(card => String(card.id) === String(cardId) ? updatedCard : card);
                     setCards(updated);
                     safeStorageSet('etoll_cards', JSON.stringify(updated));
-                    showToastNotification('Pasangan driver/kendaraan berhasil disimpan dan diverifikasi Firebase.', 'success');
+                    showToastNotification('Pasangan driver/kendaraan berhasil disimpan ke Firebase.', 'success');
                     return true;
                 } catch (err) {
                     console.error('[Pairing] Gagal menyimpan pasangan:', err);
