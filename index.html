@@ -554,7 +554,14 @@
     </script>
 
     <script type="text/babel">
-        function normalizeCardsCollection(data) {
+        function cardsCollectionSignature(card) {
+    if (!card || typeof card !== 'object' || Array.isArray(card)) {
+        throw new Error('Data kartu untuk verifikasi tidak valid.');
+    }
+    return JSON.stringify(Object.keys(card).sort().map(field => [field, card[field]]));
+}
+
+function normalizeCardsCollection(data) {
     if (data === null || data === undefined) return [];
     if (typeof data !== 'object' || Array.isArray(data)) throw new Error('Master /cards wajib OBJECT Firebase. Format ARRAY ditolak; jalankan migrasi satu kali terlebih dahulu.');
     const entries = Object.entries(data).filter(([, card]) => card !== null);
@@ -859,7 +866,7 @@ function MasterDataTab({ isAdminMode, cards, setCards, transactions, setTransact
                     const verifyResponse = await fetch(`https://${firebaseProjectId.trim()}-default-rtdb.asia-southeast1.firebasedatabase.app/cards/${updatedCard.id}.json`, { cache: 'no-store' });
                     if (!verifyResponse.ok) throw new Error(`Verifikasi kartu HTTP ${verifyResponse.status}`);
                     const verifiedCard = await verifyResponse.json();
-                    if (!verifiedCard || cardsCollectionSignature([verifiedCard]) !== cardsCollectionSignature([updatedCard])) throw new Error('Hasil baca ulang kartu tidak cocok dengan perubahan.');
+                    if (!verifiedCard || cardsCollectionSignature(verifiedCard) !== cardsCollectionSignature(updatedCard)) throw new Error('Hasil baca ulang kartu tidak cocok dengan perubahan.');
                     const updated = cards.map(card => String(card.id) === String(cardId) ? updatedCard : card);
                     setCards(updated);
                     safeStorageSet('etoll_cards', JSON.stringify(updated));
@@ -2692,13 +2699,6 @@ function MasterDataTab({ isAdminMode, cards, setCards, transactions, setTransact
                 });
                 normalizeCardsCollection(result);
                 return result;
-            };
-
-            const cardsCollectionSignature = rows => {
-                const object = serializeCardsAsObject(rows);
-                return JSON.stringify(Object.keys(object).sort().map(key =>
-                    [key, Object.keys(object[key]).sort().map(field => [field, object[key][field]])]
-                ));
             };
 
             // Riwayat deposit per bulan juga selalu disimpan sebagai OBJECT keyed by ID.
