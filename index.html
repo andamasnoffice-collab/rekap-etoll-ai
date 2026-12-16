@@ -2616,10 +2616,26 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                         setAuthUser(null);
                         setAuthClaims({});
                         setIsAdminMode(false);
-                        try { await window.rekaptollAuthReady; }
-                        catch (err) {
-                            console.error('[Auth] Gagal menyiapkan sesi Firebase:', err);
-                            setSyncStatus({ state: 'error', msg: 'Gagal memulai sesi pengguna. Periksa Firebase Authentication.' });
+                        try {
+                            // Sesi tamu harus selalu aktif agar Dashboard dan Tabel Transaksi
+                            // tetap dapat membaca Firebase setelah logout Admin.
+                            await window.rekaptollAuthReady;
+                            let guestUser = window.rekaptollAuth.currentUser;
+                            if (!guestUser) {
+                                const guestCredential = await window.rekaptollAuth.signInAnonymously();
+                                guestUser = guestCredential.user;
+                            }
+                            if (guestUser) {
+                                const guestToken = await guestUser.getIdTokenResult();
+                                setAuthUser(guestUser);
+                                setAuthClaims(guestToken.claims || {});
+                                setIsAdminMode(false);
+                            } else {
+                                throw new Error('Firebase tidak mengembalikan sesi tamu.');
+                            }
+                        } catch (err) {
+                            console.error('[Auth] Gagal menyiapkan sesi Firebase tamu:', err);
+                            setSyncStatus({ state: 'error', msg: 'Sesi tamu gagal dibuat. Aktifkan Anonymous sign-in di Firebase Authentication.' });
                         }
                         return;
                     }
@@ -2812,8 +2828,9 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                 const currentMonth = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
                 const requestedMonth = monthOverride || selectedMonth || currentMonth;
                 const readJson = async (path, query = '') => {
-                    if (!authUser || typeof authUser.getIdToken !== 'function') throw new Error('Sesi Firebase belum tersedia. Silakan login ulang.');
-                    const token = await authUser.getIdToken();
+                    const readUser = authUser || window.rekaptollAuth.currentUser || await window.rekaptollAuthReady;
+                    if (!readUser || typeof readUser.getIdToken !== 'function') throw new Error('Sesi Firebase tamu belum tersedia. Periksa Firebase Authentication.');
+                    const token = await readUser.getIdToken();
                     if (!token) throw new Error('Token Firebase tidak tersedia.');
                     const url = new URL(`${baseUrl}/${path}.json`);
                     if (query) new URLSearchParams(query.replace(/^\?/, '')).forEach((value, key) => url.searchParams.set(key, value));
@@ -2940,8 +2957,13 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                     const previousMonth = `${previousDate.getFullYear()}-${String(previousDate.getMonth()+1).padStart(2,'0')}`;
                     setKasbonLedgerStatus('loading');
                     try {
-                        if (!authUser || typeof authUser.getIdToken !== 'function') throw new Error('Sesi Firebase belum tersedia.');
-                        const token = await authUser.getIdToken();
+                        // Tunggu sesi Firebase siap; state React authUser bisa belum terisi
+                        // ketika effect pertama berjalan pada mode tamu.
+                        const readUser = authUser || window.rekaptollAuth?.currentUser || await window.rekaptollAuthReady;
+                        if (!readUser || typeof readUser.getIdToken !== 'function') {
+                            throw new Error('Sesi Firebase tamu belum tersedia. Periksa Firebase Authentication.');
+                        }
+                        const token = await readUser.getIdToken();
                         const snapshotUrl = new URL(`https://${firebaseProjectId}-default-rtdb.asia-southeast1.firebasedatabase.app/kasbonMonthlyBalances/${previousMonth}.json`);
                         snapshotUrl.searchParams.set('auth', token);
                         const response = await fetch(snapshotUrl.toString(), { cache: 'no-store', headers: { 'Accept': 'application/json' } });
