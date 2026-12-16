@@ -30,7 +30,7 @@ jobs:
               "cards reader rejects ARRAY":
                   "Master /cards wajib OBJECT Firebase. Format ARRAY ditolak" in html,
               "cards serializer keys records by card ID":
-                  "result[id] = { ...card, id }" in html,
+                  "result[normalizedCard.id] = normalizedCard" in html,
               "deposit history is serialized as OBJECT keyed by ID":
                   "serializeDepositHistoryAsObject" in html and "result[id] = { ...entry, id }" in html,
               "generic Firebase writer rejects ARRAY payloads":
