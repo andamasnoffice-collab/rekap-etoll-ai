@@ -30,7 +30,11 @@ jobs:
               "cards reader rejects ARRAY":
                   "Master /cards wajib OBJECT Firebase. Format ARRAY ditolak" in html,
               "cards serializer keys records by card ID":
-                  "result[card.id] = card" in html,
+                  "result[normalizedCard.id] = normalizedCard" in html,
+              "deposit history is serialized as OBJECT keyed by ID":
+                  "serializeDepositHistoryAsObject" in html and "result[id] = { ...entry, id }" in html,
+              "generic Firebase writer rejects ARRAY payloads":
+                  "Penulisan ${safePath} ditolak: semua node Firebase wajib OBJECT." in html and "Array.isArray(payload)" in html,
               "card edit writes only one OBJECT record":
                   "pushToCloud(`cards/${updatedCardObj.id}`, updatedCardObj)" in html,
               "pairing edit writes and verifies one OBJECT record":
