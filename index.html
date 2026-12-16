@@ -2701,6 +2701,20 @@
                 ));
             };
 
+            // Riwayat deposit per bulan juga selalu disimpan sebagai OBJECT keyed by ID.
+            const serializeDepositHistoryAsObject = rows => {
+                if (!Array.isArray(rows)) throw new Error('Riwayat deposit internal harus berupa daftar yang valid.');
+                const result = {};
+                rows.filter(Boolean).forEach((entry, index) => {
+                    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) throw new Error(`Data deposit indeks ${index} tidak valid.`);
+                    const id = String(entry.id || '').trim();
+                    if (!id || /[.#$\\[\\]\\/]/.test(id)) throw new Error(`ID deposit indeks ${index} tidak valid; penyimpanan OBJECT dibatalkan.`);
+                    if (Object.prototype.hasOwnProperty.call(result, id)) throw new Error(`ID deposit duplikat: ${id}`);
+                    result[id] = { ...entry, id };
+                });
+                return result;
+            };
+
             const pushToCloud = async (path, data) => {
                 if (!isAdminMode || !authUser || authUser.isAnonymous === true) {
                     setSyncStatus({ state: 'error', msg: 'Akses tulis ditolak: login Firebase Admin diperlukan.' });
@@ -2719,8 +2733,13 @@
                     // Jangan membatalkan PUT dengan AbortController: pada beberapa koneksi
                     // browser lokal, request dibatalkan sebelum Firebase mengembalikan respons.
                     const url = `https://${targetPid}-default-rtdb.asia-southeast1.firebasedatabase.app/${safePath}.json`;
-                    const payload = safePath === 'cards' ? serializeCardsAsObject(data) : data;
-                    console.info('[Firebase] Menyimpan', path, safePath === 'cards' ? '(format OBJECT keyed by card ID)' : '');
+                    let payload = data;
+                    if (safePath === 'cards') payload = serializeCardsAsObject(data);
+                    else if (/^monthlyDepositHistory\\/[^/]+$/.test(safePath)) payload = serializeDepositHistoryAsObject(data);
+                    if (payload !== null && payload !== undefined && (typeof payload !== 'object' || Array.isArray(payload))) {
+                        throw new Error(`Penulisan ${safePath} ditolak: semua node Firebase wajib OBJECT.`);
+                    }
+                    console.info('[Firebase] Menyimpan', path, '(format OBJECT)');
                     const response = await fetch(url, {
                         method: 'PUT',
                         headers: { 'Content-Type': 'application/json' },
