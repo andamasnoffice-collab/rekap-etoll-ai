@@ -2686,7 +2686,7 @@
                         throw new Error(`Kartu internal indeks ${index} tidak valid.`);
                     }
                     const id = String(card.id || '').trim();
-                    if (!id || id.includes('.') || id.includes('#') || id.includes('
+                    if (!id || ['.', '#', '$', '[', ']', '/'].some(char => id.includes(char))) throw new Error(`ID kartu indeks ${index} tidak valid.`);
                     if (Object.prototype.hasOwnProperty.call(result, id)) throw new Error(`ID kartu duplikat: ${id}`);
                     const normalizedCard = { ...card, id };
                     result[normalizedCard.id] = normalizedCard;
@@ -2709,7 +2709,7 @@
                 rows.filter(Boolean).forEach((entry, index) => {
                     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) throw new Error(`Data deposit indeks ${index} tidak valid.`);
                     const id = String(entry.id || '').trim();
-                    if (!id || /[.#$[\]\/]/.test(id)) throw new Error(`ID deposit indeks ${index} tidak valid; penyimpanan OBJECT dibatalkan.`);
+                    if (!id || ['.', '#', '$', '[', ']', '/'].some(char => id.includes(char))) throw new Error(`ID deposit indeks ${index} tidak valid; penyimpanan OBJECT dibatalkan.`);
                     if (Object.prototype.hasOwnProperty.call(result, id)) throw new Error(`ID deposit duplikat: ${id}`);
                     result[id] = { ...entry, id };
                 });
