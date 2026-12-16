@@ -988,7 +988,9 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                                 </form>
                             </div>
                             {(() => {
-                                const driverCounts = cards.reduce((acc, c) => { const n = String(c.label || '').trim(); if (n) acc[n] = (acc[n] || 0) + 1; return acc; }, {});
+                                // Pemeriksaan mengikuti dropdown secara langsung, termasuk draft yang belum disimpan.
+                                const effectiveCards = cards.map(c => ({ ...c, ...(cardDrafts[String(c.id)] || {}) }));
+                                const driverCounts = effectiveCards.reduce((acc, c) => { const n = String(c.label || '').trim(); if (n) acc[n] = (acc[n] || 0) + 1; return acc; }, {});
                                 const duplicateDrivers = Object.entries(driverCounts).filter(([, count]) => count > 1);
                                 return <>
                                     {duplicateDrivers.length > 0 && <div className="p-3 rounded-xl border border-amber-700/50 bg-amber-950/30 text-amber-200 text-[11px]">
@@ -998,9 +1000,9 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                                     <div className="overflow-x-auto custom-scrollbar">
                                         <table className="w-full min-w-[680px] text-left text-[11px]">
                                             <thead><tr className="text-slate-400 border-b border-slate-800"><th className="p-2">Nomor Kartu</th><th className="p-2">Nama Driver (dropdown)</th><th className="p-2">Kendaraan (dropdown)</th><th className="p-2">Pemeriksaan</th></tr></thead>
-                                            <tbody>{cards.map(card => {
+                                            <tbody>{effectiveCards.map(card => {
                                                 const count = driverCounts[String(card.label || '').trim()] || 0;
-                                                const vehicleCount = cards.filter(c => String(c.nopol || '').trim().toUpperCase() === String(card.nopol || '').trim().toUpperCase()).length;
+                                                const vehicleCount = card.nopol ? effectiveCards.filter(c => String(c.nopol || '').trim().toUpperCase() === String(card.nopol || '').trim().toUpperCase()).length : 0;
                                                 return <tr key={`assign-${card.id}`} className="border-b border-slate-800/70">
                                                     <td className="p-2"><div className="font-mono font-bold text-white">…{String(card.number || '').replace(/\D/g,'').slice(-4)}</div><div className="text-[9px] text-slate-500">{card.bank || 'e-Toll'}</div></td>
                                                     <td className="p-2"><select aria-label={`Driver kartu ${card.number}`} value={(cardDrafts[String(card.id)]?.label ?? card.label) || ''} onChange={e => saveCardAssignment(card.id, 'label', e.target.value)} className="w-full min-w-[180px] p-2 rounded-lg bg-slate-900 border border-slate-700 text-white"><option value="">-- Pilih driver --</option>{card.label && !uniqueDriverNames.includes(card.label) && <option value={card.label}>{card.label} (belum di master)</option>}{uniqueDriverNames.map(name => <option key={name} value={name}>{name}</option>)}</select></td>
