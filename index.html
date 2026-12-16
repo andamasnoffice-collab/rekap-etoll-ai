@@ -489,42 +489,6 @@
             throw lastError || new Error("Gagal memproses OCR via Gemini API.");
         }
 
-        const INITIAL_CARDS = [
-            { id: 'card-1', label: 'Saiful Pramono', nopol: 'AD 1214 XU', number: '6013 5001 9148 5664', bank: 'BCA', color: 'from-sky-600 via-blue-700 to-indigo-950' },
-            { id: 'card-2', label: 'Sanuova Brita Shina', nopol: 'AD 1016 XH', number: '6013 5001 8192 2353', bank: 'BCA', color: 'from-sky-600 via-blue-700 to-indigo-950' },
-            { id: 'card-3', label: 'Muhamad Haikal Zaki Fadli', nopol: 'AD 1095 XA', number: '6013 5001 8192 6016', bank: 'BCA', color: 'from-sky-600 via-blue-700 to-indigo-950' },
-            { id: 'card-4', label: 'Supriyanto', nopol: 'AD 1060 XA', number: '6013 5001 8476 7961', bank: 'BCA', color: 'from-sky-600 via-blue-700 to-indigo-950' },
-            { id: 'card-5', label: 'Latif Aliansyah', nopol: 'AD 1055 XA', number: '6013 5001 8671 8715', bank: 'BCA', color: 'from-sky-600 via-blue-700 to-indigo-950' },
-            { id: 'card-6', label: 'Arif Setiawan Wartoyo', nopol: 'AD 1066 XA', number: '6013 5001 8192 5927', bank: 'BCA', color: 'from-sky-600 via-blue-700 to-indigo-950' },
-            { id: 'card-7', label: 'Widya Amartha Permana Putra', nopol: 'AD 1127 XA', number: '6013 5001 8192 3500', bank: 'BCA', color: 'from-sky-600 via-blue-700 to-indigo-950' },
-            { id: 'card-8', label: 'Sumargianto', nopol: 'AD 1124 XA', number: '6013 5001 8192 6115', bank: 'BCA', color: 'from-sky-600 via-blue-700 to-indigo-950' },
-            { id: 'card-9', label: 'Sumpono', nopol: 'AD 1150 XA', number: '6013 5001 8192 5976', bank: 'BCA', color: 'from-sky-600 via-blue-700 to-indigo-950' },
-            { id: 'card-10', label: 'Budi Hartono', nopol: 'AD 1367 XA', number: '6013 5001 8192 5992', bank: 'BCA', color: 'from-sky-600 via-blue-700 to-indigo-950' },
-            { id: 'card-11', label: 'Supriyanto', nopol: 'AD 1236 XA', number: '6013 5022 0034 5475', bank: 'BCA', color: 'from-sky-600 via-blue-700 to-indigo-950' },
-            { id: 'card-12', label: 'Wachyu Sri Haryanto', nopol: 'AD 1015 XH', number: '6013 5022 0034 5434', bank: 'BCA', color: 'from-sky-600 via-blue-700 to-indigo-950' },
-            { id: 'card-13', label: 'Fuad Hasan', nopol: 'AD 1014 XH', number: '6013 5001 8192 6032', bank: 'BCA', color: 'from-sky-600 via-blue-700 to-indigo-950' },
-            { id: 'card-14', label: 'Sriyanto', nopol: 'AD 1126 XA', number: '6013 5001 9148 5656', bank: 'BCA', color: 'from-sky-600 via-blue-700 to-indigo-950' },
-            { id: 'card-15', label: 'Tri Boko Pratikno', nopol: 'AD 1047 XA', number: '6013 5001 8192 5943', bank: 'BCA', color: 'from-sky-600 via-blue-700 to-indigo-950' }
-        ];
-
-        const OFFICIAL_DRIVER_MAP = {
-            '6013500191485664': { name: 'Saiful Pramono', nopol: 'AD 1214 XU' },
-            '6013500181922353': { name: 'Sanuova Brita Shina', nopol: 'AD 1016 XH' },
-            '6013500181926016': { name: 'Muhamad Haikal Zaki Fadli', nopol: 'AD 1095 XA' },
-            '6013500184767961': { name: 'Supriyanto', nopol: 'AD 1060 XA' },
-            '6013500186718715': { name: 'Latif Aliansyah', nopol: 'AD 1055 XA' },
-            '6013500181925927': { name: 'Arif Setiawan Wartoyo', nopol: 'AD 1066 XA' },
-            '6013500181923500': { name: 'Widya Amartha Permana Putra', nopol: 'AD 1127 XA' },
-            '6013500181926115': { name: 'Sumargianto', nopol: 'AD 1124 XA' },
-            '6013500181925976': { name: 'Sumpono', nopol: 'AD 1150 XA' },
-            '6013500181925992': { name: 'Budi Hartono', nopol: 'AD 1367 XA' },
-            '6013502200345475': { name: 'Supriyanto', nopol: 'AD 1236 XA' },
-            '6013502200345434': { name: 'Wachyu Sri Haryanto', nopol: 'AD 1015 XH' },
-            '6013500181926032': { name: 'Fuad Hasan', nopol: 'AD 1014 XH' },
-            '6013500191485656': { name: 'Sriyanto', nopol: 'AD 1126 XA' },
-            '6013500181925943': { name: 'Tri Boko Pratikno', nopol: 'AD 1047 XA' }
-        };
-
         const getLiveCurrentYearMonth = () => {
             const now = new Date();
             const year = now.getFullYear();
@@ -563,7 +527,7 @@
 
 function normalizeCardsCollection(data) {
     if (data === null || data === undefined) return [];
-    if (typeof data !== 'object' || Array.isArray(data)) throw new Error('Master /cards wajib OBJECT Firebase. Format ARRAY ditolak; jalankan migrasi satu kali terlebih dahulu.');
+    if (typeof data !== 'object' || Array.isArray(data)) throw new Error('Master /cards wajib OBJECT Firebase. Format selain OBJECT ditolak.');
     const entries = Object.entries(data).filter(([, card]) => card !== null);
     const ids = new Set(), numbers = new Set();
     return entries.map(([key, rawCard]) => {
@@ -579,7 +543,7 @@ function normalizeCardsCollection(data) {
 }
 
 
-function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, setTransactions, setMonthlyDeposits, firebaseProjectId, fetchCloudData, showToastNotification, handleAddCard, deletedCardNumbers, setDeletedCardNumbers, pushToCloud }) {
+function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, setTransactions, firebaseProjectId, fetchCloudData, showToastNotification, deletedCardNumbers, setDeletedCardNumbers, pushToCloud }) {
             const [cardDrafts, setCardDrafts] = React.useState({});
             const [cardSaveBusy, setCardSaveBusy] = React.useState(false);
             const cardDraftDirty = Object.keys(cardDrafts).length > 0;
@@ -599,16 +563,14 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                 const response = await fetch(url.toString(), { cache: 'no-store', headers: { 'Accept': 'application/json' } });
                 if (!response.ok) throw new Error('Firebase ' + path + ' HTTP ' + response.status);
                 const data = await response.json();
-                if (data !== null && (typeof data !== 'object' || Array.isArray(data))) throw new Error(path + ' wajib OBJECT Firebase; ARRAY ditolak.');
+                if (data !== null && (typeof data !== 'object' || Array.isArray(data))) throw new Error(path + ' wajib OBJECT Firebase.');
                 return data || {};
             };
             const savePendingCardChanges = async () => {
                 if (!isAdminMode || !cardDraftDirty || cardSaveBusy) return false;
                 setCardSaveBusy(true);
-                const written = [];
                 try {
                     if (!String(firebaseProjectId || '').trim()) throw new Error('Firebase Project ID belum tersedia.');
-                    // Selalu ambil kondisi terbaru dari Firebase; jangan memakai snapshot kartu yang mungkin sudah usang.
                     const latestObject = await readMasterFirebaseObject('cards');
                     const latestCards = normalizeCardsCollection(latestObject);
                     const draftIds = Object.keys(cardDrafts);
@@ -624,13 +586,36 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                         if (plate && plates.has(plate)) throw new Error('Nopol ' + plate + ' digunakan pada lebih dari satu kartu.');
                         if (plate) plates.set(plate, card.id);
                     });
+                    // Satu PATCH pada node /cards: seluruh perubahan pasangan dikirim atomik,
+                    // tanpa PUT satu-per-satu dan tanpa menimpa kartu lain yang tidak diedit.
+                    const patch = {};
                     for (const id of draftIds) {
                         const nextCard = latestById.get(String(id));
                         const previousCard = latestCards.find(card => String(card.id) === String(id));
-                        if (JSON.stringify(previousCard) === JSON.stringify(nextCard)) continue;
-                        if (await pushToCloud('cards/' + id, nextCard) !== true) throw new Error('Gagal menyimpan kartu ' + (nextCard.number || id) + '.');
-                        written.push({ id: String(id), previous: previousCard });
+                        if (cardsCollectionSignature(previousCard) !== cardsCollectionSignature(nextCard)) {
+                            const firebaseKey = Object.keys(latestObject).find(key => String(latestObject[key]?.id || key) === String(id));
+                            if (!firebaseKey) throw new Error('Key Firebase untuk kartu ' + (nextCard.number || id) + ' tidak ditemukan.');
+                            patch[firebaseKey] = nextCard;
+                        }
                     }
+                    if (Object.keys(patch).length) {
+                        const token = await getMasterFirebaseToken();
+                        const url = new URL('https://' + String(firebaseProjectId).trim() + '-default-rtdb.asia-southeast1.firebasedatabase.app/cards.json');
+                        url.searchParams.set('auth', token);
+                        const response = await fetch(url.toString(), {
+                            method: 'PATCH',
+                            cache: 'no-store',
+                            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                            body: JSON.stringify(patch)
+                        });
+                        if (!response.ok) {
+                            let detail = '';
+                            try { detail = await response.text(); } catch (_) {}
+                            throw new Error('Firebase PATCH cards HTTP ' + response.status + (detail ? ': ' + detail.slice(0, 180) : ''));
+                        }
+                        await response.json();
+                    }
+                    // Verifikasi semua pasangan yang diminta langsung dari Firebase.
                     const verifiedObject = await readMasterFirebaseObject('cards');
                     const verified = normalizeCardsCollection(verifiedObject);
                     const verifiedById = new Map(verified.map(card => [String(card.id), card]));
@@ -638,22 +623,17 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                         const expected = latestById.get(String(id));
                         const actual = verifiedById.get(String(id));
                         if (!actual || cardsCollectionSignature(actual) !== cardsCollectionSignature(expected)) {
-                            throw new Error('Verifikasi Firebase gagal untuk kartu ' + (expected?.number || id) + '.');
+                            throw new Error('Verifikasi Firebase gagal untuk kartu ' + (expected?.number || id) + '. Data belum dinyatakan tersimpan.');
                         }
                     }
                     setCards(verified);
                     safeStorageSet('etoll_cards', JSON.stringify(verified));
                     setCardDrafts({});
-                    showToastNotification('Pasangan kartu berhasil disimpan dan diverifikasi dari Firebase terbaru.', 'success');
+                    showToastNotification('Seluruh pasangan berhasil disimpan sekaligus dan diverifikasi dari Firebase.', 'success');
                     return true;
                 } catch (error) {
-                    // Kembalikan hanya record yang sempat ditulis; kartu lain tidak disentuh.
-                    for (const item of written.reverse()) {
-                        try { await pushToCloud('cards/' + item.id, item.previous); }
-                        catch (rollbackError) { console.error('[Pairing] Rollback gagal:', item.id, rollbackError); }
-                    }
-                    console.error('[Pairing] Simpan gagal:', error);
-                    showToastNotification('Gagal menyimpan pasangan: ' + (error.message || error) + '. Perubahan draft tetap tersedia.', 'error');
+                    console.error('[Pairing] Simpan/verifikasi gagal:', error);
+                    showToastNotification('Simpan pasangan belum terkonfirmasi: ' + (error.message || error) + '. Draft tetap tersedia; periksa Firebase sebelum mencoba ulang.', 'error');
                     return false;
                 } finally { setCardSaveBusy(false); }
             };
@@ -662,6 +642,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
             const [passError, setPassError] = React.useState('');
             const [showNewCardInput, setShowNewCardInput] = React.useState(false);
             const [newCardData, setNewCardData] = React.useState({ label: '', nopol: '', number: '', bank: 'BCA' });
+            const [manualCardSaving, setManualCardSaving] = React.useState(false);
             const [editingCard, setEditingCard] = React.useState(null);
             const [updateLinkedTxs, setUpdateLinkedTxs] = React.useState(true);
             const [usageSort, setUsageSort] = React.useState('active');
@@ -710,18 +691,42 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                 setPassError('');
             };
 
-            const handleCreateCardManual = (e) => {
+            const handleCreateCardManual = async e => {
                 e.preventDefault();
-                if (!isAdminMode) { showToastNotification('Login Admin diperlukan untuk menambah kartu.', 'error'); return; }
-                if (!newCardData.number || newCardData.number.replace(/\D/g, '').length < 16) {
-                    showToastNotification('Nomor kartu harus 16 digit.', 'error');
-                    return;
-                }
-                const res = handleAddCard(newCardData);
-                if (res) {
+                if (!isAdminMode || manualCardSaving) { if (!isAdminMode) showToastNotification('Login Admin diperlukan untuk menambah kartu.', 'error'); return; }
+                const label = String(newCardData.label || '').trim();
+                const nopol = String(newCardData.nopol || '').trim().toUpperCase().replace(/\s+/g, ' ');
+                const number = String(newCardData.number || '').replace(/\D/g, '');
+                if (!label) { showToastNotification('Nama driver wajib diisi.', 'error'); return; }
+                if (!nopol) { showToastNotification('Nomor polisi wajib diisi.', 'error'); return; }
+                if (number.length !== 16) { showToastNotification('Nomor e-Toll harus tepat 16 digit.', 'error'); return; }
+                setManualCardSaving(true);
+                try {
+                    const latestObject = await readMasterFirebaseObject('cards');
+                    const latestCards = normalizeCardsCollection(latestObject);
+                    if (latestCards.some(card => String(card.number || '').replace(/\D/g, '') === number)) throw new Error('Nomor kartu tersebut sudah terdaftar.');
+                    if (latestCards.some(card => normalizePlate(card.nopol) === normalizePlate(nopol))) throw new Error('Nopol tersebut sudah dipasangkan ke kartu lain.');
+                    const detected = detectBankFromCardNumber(number, label);
+                    const id = 'card-' + number.slice(-4) + '-' + Date.now();
+                    const newCard = { id, label, nopol, number: formatCardNumber(number), bank: newCardData.bank || detected.bank, color: detected.color };
+                    if (await pushToCloud('cards/' + id, newCard) !== true) throw new Error('Firebase tidak mengonfirmasi penyimpanan kartu.');
+                    const verified = normalizeCardsCollection(await readMasterFirebaseObject('cards'));
+                    const saved = verified.find(card => String(card.id) === id);
+                    if (!saved || cardsCollectionSignature(saved) !== cardsCollectionSignature(newCard)) throw new Error('Verifikasi baca ulang Firebase gagal. Kartu belum dinyatakan tersimpan.');
+                    setCards(verified);
+                    safeStorageSet('etoll_cards', JSON.stringify(verified));
+                    setDeletedCardNumbers(prev => {
+                        const next = prev.filter(value => value !== number);
+                        safeStorageSet('etoll_deleted_cards', JSON.stringify(next));
+                        return next;
+                    });
                     setNewCardData({ label: '', nopol: '', number: '', bank: 'BCA' });
                     setShowNewCardInput(false);
-                }
+                    showToastNotification('Kartu baru berhasil disimpan dan diverifikasi di Firebase.', 'success');
+                } catch (error) {
+                    console.error('[Kartu Manual] Simpan/verifikasi gagal:', error);
+                    showToastNotification('Kartu manual gagal disimpan: ' + (error.message || error), 'error');
+                } finally { setManualCardSaving(false); }
             };
 
             const handleSaveEditCard = async (e) => {
@@ -810,31 +815,67 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
             }, [firebaseProjectId, authUser, isAdminMode]);
 
             const saveMasterList = async (kind, values) => {
-                if (!isAdminMode) { showToastNotification('Login Firebase Admin diperlukan untuk mengubah master data.', 'error'); return false; }
-                const key = kind === 'driver' ? 'etoll_master_drivers' : 'etoll_master_vehicles';
+                if (!isAdminMode || !authUser || authUser.isAnonymous === true) {
+                    showToastNotification('Login Firebase Admin diperlukan untuk mengubah master data.', 'error');
+                    return false;
+                }
+                const storageKey = kind === 'driver' ? 'etoll_master_drivers' : 'etoll_master_vehicles';
                 const path = kind === 'driver' ? 'masterDrivers' : 'masterVehicles';
-                const normalized = normalizeMasterNames(values);
+                const previousLocal = normalizeMasterNames(kind === 'driver' ? masterDrivers : masterVehicles);
+                const requested = normalizeMasterNames(values);
                 if (!firebaseProjectId) { showToastNotification('Firebase belum dikonfigurasi; master data tidak diubah.', 'error'); return false; }
                 try {
-                    const masterObject = Object.fromEntries(normalized.map(value => {
+                    const latest = await readMasterFirebaseObject(path);
+                    const encodeKey = value => {
                         const prefix = kind === 'driver' ? 'driver_' : 'vehicle_';
-                        // Gunakan algoritma key yang sama dengan migrasi: aman untuk Firebase RTDB.
-                        const encoded = Array.from(value.toLowerCase(), char => char.codePointAt(0).toString(16)).join('_');
-                        return [prefix + encoded, value];
-                    }));
-                    const saved = await pushToCloud(path, masterObject);
-                    if (saved !== true) return false;
-                    const verifiedData = await readMasterFirebaseObject(path);
-                    if (!verifiedData || typeof verifiedData !== 'object' || Array.isArray(verifiedData) || JSON.stringify(normalizeMasterNames(Object.values(verifiedData))) !== JSON.stringify(normalized)) {
-                        throw new Error('Data OBJECT yang dibaca kembali tidak sama dengan data yang dikirim.');
+                        return prefix + Array.from(value.toLowerCase(), char => char.codePointAt(0).toString(16)).join('_');
+                    };
+                    const nextObject = { ...latest };
+                    const requestedSet = new Set(requested.map(v => v.toLowerCase()));
+                    const previousSet = new Set(previousLocal.map(v => v.toLowerCase()));
+                    // Hapus hanya nilai yang memang dihapus dari snapshot lokal; pertahankan
+                    // entri baru yang mungkin ditambahkan perangkat lain setelah halaman dibuka.
+                    Object.entries(latest).forEach(([key, value]) => {
+                        const normalizedValue = String(value || '').trim();
+                        if (previousSet.has(normalizedValue.toLowerCase()) && !requestedSet.has(normalizedValue.toLowerCase())) {
+                            delete nextObject[key];
+                        }
+                    });
+                    requested.forEach(value => { nextObject[encodeKey(value)] = value; });
+                    const patch = {};
+                    const allKeys = new Set([...Object.keys(latest), ...Object.keys(nextObject)]);
+                    allKeys.forEach(key => {
+                        if (JSON.stringify(latest[key] ?? null) !== JSON.stringify(nextObject[key] ?? null)) {
+                            patch[key] = Object.prototype.hasOwnProperty.call(nextObject, key) ? nextObject[key] : null;
+                        }
+                    });
+                    if (Object.keys(patch).length) {
+                        const token = await authUser.getIdToken();
+                        const url = new URL('https://' + String(firebaseProjectId).trim() + '-default-rtdb.asia-southeast1.firebasedatabase.app/' + path + '.json');
+                        url.searchParams.set('auth', token);
+                        const response = await fetch(url.toString(), {
+                            method: 'PATCH', cache: 'no-store',
+                            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                            body: JSON.stringify(patch)
+                        });
+                        if (!response.ok) throw new Error('Firebase PATCH ' + path + ' HTTP ' + response.status);
+                        await response.json();
                     }
-                    if (kind === 'driver') setMasterDrivers(normalized); else setMasterVehicles(normalized);
-                    safeStorageSet(key, JSON.stringify(normalized));
-                    showToastNotification(kind === 'driver' ? 'Master driver tersimpan dan terverifikasi di Firebase.' : 'Master kendaraan tersimpan dan terverifikasi di Firebase.', 'success');
+                    const verified = await readMasterFirebaseObject(path);
+                    const verifiedValues = normalizeMasterNames(Object.values(verified));
+                    const expectedSet = new Set(requested.map(v => v.toLowerCase()));
+                    const verifiedSet = new Set(verifiedValues.map(v => v.toLowerCase()));
+                    if ([...expectedSet].some(v => !verifiedSet.has(v)) ||
+                        previousLocal.some(v => !requestedSet.has(v.toLowerCase()) && verifiedValues.some(x => x.toLowerCase() === v.toLowerCase()))) {
+                        throw new Error('Verifikasi master gagal: perubahan belum cocok dengan Firebase.');
+                    }
+                    if (kind === 'driver') setMasterDrivers(verifiedValues); else setMasterVehicles(verifiedValues);
+                    safeStorageSet(storageKey, JSON.stringify(verifiedValues));
+                    showToastNotification(kind === 'driver' ? 'Master driver tersimpan dan diverifikasi.' : 'Master kendaraan tersimpan dan diverifikasi.', 'success');
                     return true;
                 } catch (err) {
                     console.error('[Master Data] Simpan/verifikasi gagal:', err);
-                    showToastNotification(`Master ${kind} gagal disimpan: ${err.message || err}`, 'error');
+                    showToastNotification('Master ' + kind + ' gagal disimpan: ' + (err.message || err), 'error');
                     return false;
                 }
             };
@@ -961,6 +1002,66 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                             </button>
                         </div>
 
+                        {showNewCardInput && (
+                            <form onSubmit={handleCreateCardManual} className="p-4 bg-slate-900/90 rounded-2xl border border-slate-800 space-y-3">
+                                <h4 className="text-xs font-bold text-brand-300 uppercase tracking-wider">Tambah Kartu Baru</h4>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 text-xs">
+                                    <div>
+                                        <label className="block text-[10px] font-bold text-slate-400 mb-1">Nama Driver</label>
+                                        <input 
+                                            type="text" 
+                                            placeholder="Contoh: Saiful Pramono" 
+                                            value={newCardData.label} 
+                                            onChange={e => setNewCardData({...newCardData, label: e.target.value})}
+                                            className="w-full p-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white font-medium"
+                                            required
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-[10px] font-bold text-slate-400 mb-1">No. Polisi (Nopol)</label>
+                                        <input 
+                                            type="text" 
+                                            placeholder="Contoh: AD 1214 XU" 
+                                            value={newCardData.nopol} 
+                                            onChange={e => setNewCardData({...newCardData, nopol: e.target.value.toUpperCase()})}
+                                            className="w-full p-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white font-bold uppercase"
+                                            required
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-[10px] font-bold text-slate-400 mb-1">Nomor e-Toll</label>
+                                        <input 
+                                            type="text" 
+                                            placeholder="6013 5001 9148 5664" 
+                                            value={newCardData.number} 
+                                            onChange={e => setNewCardData({...newCardData, number: formatCardNumber(e.target.value)})}
+                                            className="w-full p-2.5 bg-slate-950 border border-slate-700 rounded-xl font-mono text-white"
+                                            required
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-[10px] font-bold text-slate-400 mb-1">Bank / Penerbit</label>
+                                        <select 
+                                            value={newCardData.bank} 
+                                            onChange={e => setNewCardData({...newCardData, bank: e.target.value})}
+                                            className="w-full p-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white font-bold"
+                                        >
+                                            <option value="BCA">BCA Flazz</option>
+                                            <option value="Mandiri">Mandiri e-Money</option>
+                                            <option value="BRI">BRI Brizzi</option>
+                                            <option value="BNI">BNI TapCash</option>
+                                            <option value="Bank DKI">Bank DKI JakCard</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div className="flex justify-end pt-1">
+                                    <button type="submit" disabled={manualCardSaving || !isAdminMode} className="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold text-xs px-4 py-2 rounded-xl transition">
+                                        {manualCardSaving ? "Menyimpan…" : "Simpan Kartu"}
+                                    </button>
+                                </div>
+                            </form>
+                        )}
+
                         <div className="rounded-2xl border border-indigo-700/50 bg-slate-950/70 p-4 space-y-3">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                                 <div>
@@ -1017,65 +1118,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                             })()}
                         </div>
 
-                        {showNewCardInput && (
-                            <form onSubmit={handleCreateCardManual} className="p-4 bg-slate-900/90 rounded-2xl border border-slate-800 space-y-3">
-                                <h4 className="text-xs font-bold text-brand-300 uppercase tracking-wider">Tambah Kartu Baru</h4>
-                                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
-                                    <div>
-                                        <label className="block text-[10px] font-bold text-slate-400 mb-1">Nama Driver</label>
-                                        <input 
-                                            type="text" 
-                                            placeholder="Contoh: Saiful Pramono" 
-                                            value={newCardData.label} 
-                                            onChange={e => setNewCardData({...newCardData, label: e.target.value})}
-                                            className="w-full p-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white font-medium"
-                                            required
-                                        />
-                                    </div>
-                                    <div>
-                                        <label className="block text-[10px] font-bold text-slate-400 mb-1">No. Polisi (Nopol)</label>
-                                        <input 
-                                            type="text" 
-                                            placeholder="Contoh: AD 1214 XU" 
-                                            value={newCardData.nopol} 
-                                            onChange={e => setNewCardData({...newCardData, nopol: e.target.value.toUpperCase()})}
-                                            className="w-full p-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white font-bold uppercase"
-                                            required
-                                        />
-                                    </div>
-                                    <div>
-                                        <label className="block text-[10px] font-bold text-slate-400 mb-1">Nomor e-Toll</label>
-                                        <input 
-                                            type="text" 
-                                            placeholder="6013 5001 9148 5664" 
-                                            value={newCardData.number} 
-                                            onChange={e => setNewCardData({...newCardData, number: formatCardNumber(e.target.value)})}
-                                            className="w-full p-2.5 bg-slate-950 border border-slate-700 rounded-xl font-mono text-white"
-                                            required
-                                        />
-                                    </div>
-                                    <div>
-                                        <label className="block text-[10px] font-bold text-slate-400 mb-1">Bank / Penerbit</label>
-                                        <select 
-                                            value={newCardData.bank} 
-                                            onChange={e => setNewCardData({...newCardData, bank: e.target.value})}
-                                            className="w-full p-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white font-bold"
-                                        >
-                                            <option value="BCA">BCA Flazz</option>
-                                            <option value="Mandiri">Mandiri e-Money</option>
-                                            <option value="BRI">BRI Brizzi</option>
-                                            <option value="BNI">BNI TapCash</option>
-                                            <option value="Bank DKI">Bank DKI JakCard</option>
-                                        </select>
-                                    </div>
-                                </div>
-                                <div className="flex justify-end pt-1">
-                                    <button type="submit" className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs px-4 py-2 rounded-xl transition">
-                                        Simpan Kartu
-                                    </button>
-                                </div>
-                            </form>
-                        )}
+
 
                         {(() => {
                             const now = new Date();
@@ -1179,7 +1222,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                                     {securityModal.type !== 'DELETE_CARD' && (
                                         <div>
                                             <label className="block text-[11px] font-bold text-slate-300 mb-1">
-                                                Masukkan Password (anda321):
+                                                Masukkan Password:
                                             </label>
                                             <input
                                                 type="password"
@@ -1614,40 +1657,19 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
             // Bangun map transaksi untuk bulan yang dipilih
             const monthlyTxs = transactions.filter(t => selectedMonth === 'ALL' || (t.date && t.date.startsWith(selectedMonth)));
 
-            // Gabungkan master kartu dan kartu dari transaksi agar tidak ada data yang terlewat
+            // SPJ hanya memakai kartu master yang tersimpan di Firebase.
             const knownCardsMap = {};
             cards.forEach(c => {
                 const clean = (c.number || '').replace(/\D/g, '');
                 if (clean) knownCardsMap[clean] = { ...c };
             });
-
-            monthlyTxs.forEach(t => {
-                const clean = (t.etollNumber || '').replace(/\D/g, '');
-                if (clean && !knownCardsMap[clean]) {
-                    const detected = detectBankFromCardNumber(t.etollNumber, t.merchant);
-                    const official = OFFICIAL_DRIVER_MAP[clean];
-                    knownCardsMap[clean] = {
-                        id: 'tx-card-' + clean,
-                        label: official ? official.name : (t.merchant || detected.label),
-                        nopol: official ? official.nopol : 'AD 1214 XU',
-                        number: formatCardNumber(t.etollNumber),
-                        bank: detected.bank
-                    };
-                }
-            });
-
             const displayList = Object.values(knownCardsMap)
                 .map((c, originalIdx) => {
                     const formattedNum = formatCardNumber(c.number);
                     const cleanNum = formattedNum.replace(/\D/g, '');
                     
-                    const officialData = OFFICIAL_DRIVER_MAP[cleanNum];
-                    let driverName = c.label;
-                    if (!driverName || driverName.startsWith('BCA Flazz (') || driverName.startsWith('Mandiri') || driverName.startsWith('Kartu')) {
-                        driverName = officialData ? officialData.name : c.label;
-                    }
-
-                    let nopol = c.nopol || (officialData ? officialData.nopol : 'AD 1214 XU');
+                    const driverName = c.label || 'Belum dipasangkan';
+                    const nopol = c.nopol || 'Belum dipasangkan';
 
                     const cardTxs = monthlyTxs.filter(t => (t.etollNumber || '').replace(/\D/g, '') === cleanNum);
                     const totalSpent = cardTxs.reduce((sum, t) => sum + Number(t.amount || 0), 0);
@@ -2297,7 +2319,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                             {/* KONFIRMASI PASSWORD EDIT TRANSAKSI */}
                             <div className="p-3 bg-amber-950/40 rounded-xl border border-amber-800/60 space-y-1.5">
                                 <label className="block text-[10px] font-bold text-amber-300">
-                                    <i className="fa-solid fa-lock mr-1 text-amber-400"></i> Password Admin Konfirmasi (anda321):
+                                    <i className="fa-solid fa-lock mr-1 text-amber-400"></i> Password Admin Konfirmasi:
                                 </label>
                                 <input 
                                     type="password"
@@ -2480,14 +2502,10 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
             // Konfigurasi Firebase ditanam langsung pada aplikasi; tidak membaca ID dari halaman atau localStorage.
             const FIREBASE_PROJECT_ID = 'rekaptoll-production';
             const [firebaseProjectId] = React.useState(FIREBASE_PROJECT_ID);
-            const [cloudMonthKeys, setCloudMonthKeys] = React.useState([]);
             const [geminiApiKey, setGeminiApiKey] = React.useState(() => safeStorageGet('etoll_gemini_key') || '');
             const [gdriveWebhookUrl, setGdriveWebhookUrl] = React.useState(() => safeStorageGet('etoll_gdrive_webhook') || '');
 
-            // Saldo deposit resmi hanya berasal dari Firebase.
-            const [monthlyDeposits, setMonthlyDeposits] = React.useState({});
-            // Riwayat setoran disimpan terpisah dari nominal saldo bulanan agar kompatibel
-            // dengan data monthlyDeposits lama yang sudah ada di Firebase.
+            // Riwayat setoran resmi dibaca dari OBJECT monthlyDepositHistory/{YYYY-MM}.
             const [monthlyDepositHistory, setMonthlyDepositHistory] = React.useState({});
             const [kasbonLedgerStatus, setKasbonLedgerStatus] = React.useState('loading');
             const [kasbonOpeningBalance, setKasbonOpeningBalance] = React.useState(0);
@@ -2524,7 +2542,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                         applicantName: 'Anda Mas Nurhidayanto',
                         applicantNip: '1990090620160801',
                         division: 'Kantor Pusat Universitas Sebelas Maret',
-                        vehicleNopol: 'AD 1214 XU',
+                        vehicleNopol: '',
                         companyName: 'UNIVERSITAS SEBELAS MARET',
                         institutionName: 'Universitas Sebelas Maret',
                         unitOffice: 'Kantor Pusat UNS',
@@ -2562,11 +2580,8 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
             const [authClaims, setAuthClaims] = React.useState({});
             const [adminPassError, setAdminPassError] = React.useState('');
             const [selectedMonth, setSelectedMonth] = React.useState(currentYearMonth);
+            const [cloudMonthKeys, setCloudMonthKeys] = React.useState([]);
             const [backupBusy, setBackupBusy] = React.useState(false);
-            const [migrationBusy, setMigrationBusy] = React.useState(false);
-            const [migrationReport, setMigrationReport] = React.useState(null);
-            const [migrationProgress, setMigrationProgress] = React.useState('');
-            const [migrationPreview, setMigrationPreview] = React.useState(null);
             const [restoreFile, setRestoreFile] = React.useState(null);
             const [restorePreview, setRestorePreview] = React.useState(null);
 
@@ -2671,36 +2686,9 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                 setActiveTab(tab);
             };
 
-            const handleUpdateDeposit = async (monthKey, amount, depositDate = getLocalDateString(), proofData = '', proofName = '') => {
-                if (!isAdminMode) { openAdminLogin(); showToastNotification('Mode Admin diperlukan untuk mengubah Deposit Kasbon.', 'info'); return false; }
-                const targetMonth = (!monthKey || monthKey === 'ALL') ? currentYearMonth : monthKey;
-                const num = Math.max(0, Number(amount) || 0);
-                if (!/^\d{4}-\d{2}$/.test(targetMonth) || !/^\d{4}-\d{2}-\d{2}$/.test(depositDate) || depositDate.slice(0,7) !== targetMonth) {
-                    showToastNotification('Tanggal pengisian harus berada pada bulan/periode yang dipilih.', 'error'); return false;
-                }
-                if (num <= 0) { showToastNotification('Masukkan nominal pengisian lebih dari Rp0.', 'error'); return false; }
+            const handleUpdateDeposit = async () => {
                 showToastNotification('Data deposit hanya dimasukkan melalui Bot Telegram. Dashboard ini baca-saja.', 'info');
                 return false;
-                const previousEntries = monthlyDepositHistory[targetMonth] || [];
-                // Kompatibilitas data lama: nominal bulanan lama dipertahankan sebagai saldo awal
-                // hanya saat belum ada riwayat setoran untuk periode tersebut.
-                const legacyOpening = previousEntries.length ? 0 : Math.max(0, Number(monthlyDeposits[targetMonth]) || 0);
-                const openingEntry = legacyOpening > 0 ? [{ id: `opening_${targetMonth}`, date: `${targetMonth}-01`, amount: legacyOpening, proofData: '', proofName: '', note: 'Saldo awal dari data sebelumnya', createdAt: new Date().toISOString() }] : [];
-                const entry = { id: `dep_${Date.now()}_${Math.random().toString(36).slice(2,8)}`, date: depositDate, amount: num, proofData: proofData || '', proofName: proofName || '', createdAt: new Date().toISOString() };
-                const nextEntries = [...openingEntry, ...previousEntries, entry];
-                const nextHistory = { ...monthlyDepositHistory, [targetMonth]: nextEntries };
-                const updated = { ...monthlyDeposits, [targetMonth]: nextEntries.reduce((sum, item) => sum + (Number(item.amount) || 0), 0) };
-                setMonthlyDeposits(updated);
-                setMonthlyDepositHistory(nextHistory);
-                safeStorageSet('etoll_monthly_deposits', JSON.stringify(updated));
-                safeStorageSet('etoll_monthly_deposit_history', JSON.stringify(nextHistory));
-                const results = await Promise.all([pushToCloud('monthlyDeposits', updated), pushToCloud(`monthlyDepositHistory/${targetMonth}`, nextHistory[targetMonth])]);
-                if (results.some(x => x === false)) {
-                    showToastNotification(`Deposit ${targetMonth} tersimpan lokal, tetapi sinkronisasi Firebase gagal.`, 'error');
-                    return false;
-                }
-                showToastNotification(`Pengisian kasbon ${formatDateIndo(depositDate)} sebesar ${formatRupiah(num)} berhasil disimpan.`);
-                return true;
             };
 
             const openDepositModalForMonth = (m) => {
@@ -2743,25 +2731,6 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                 return false;
             };
 
-            const serializeCardsAsObject = (rows) => {
-                if (!Array.isArray(rows)) throw new Error('Data kartu internal harus berupa daftar yang valid.');
-                // State UI memang berupa ARRAY; hanya payload Firebase yang wajib OBJECT.
-                // Validasi setiap baris dengan membentuk OBJECT keyed by ID sebelum disimpan.
-                const result = {};
-                rows.filter(card => card !== null && card !== undefined).forEach((card, index) => {
-                    if (!card || typeof card !== 'object' || Array.isArray(card)) {
-                        throw new Error(`Kartu internal indeks ${index} tidak valid.`);
-                    }
-                    const id = String(card.id || '').trim();
-                    if (!id || ['.', '#', '$', '[', ']', '/'].some(char => id.includes(char))) throw new Error(`ID kartu indeks ${index} tidak valid.`);
-                    if (Object.prototype.hasOwnProperty.call(result, id)) throw new Error(`ID kartu duplikat: ${id}`);
-                    const normalizedCard = { ...card, id };
-                    result[normalizedCard.id] = normalizedCard;
-                });
-                normalizeCardsCollection(result);
-                return result;
-            };
-
             // Riwayat deposit per bulan juga selalu disimpan sebagai OBJECT keyed by ID.
             const serializeDepositHistoryAsObject = rows => {
                 if (!Array.isArray(rows)) throw new Error('Riwayat deposit internal harus berupa daftar yang valid.');
@@ -2798,7 +2767,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                     const url = new URL(`https://${targetPid}-default-rtdb.asia-southeast1.firebasedatabase.app/${safePath}.json`);
                     url.searchParams.set('auth', idToken);
                     let payload = data;
-                    if (safePath === 'cards') payload = serializeCardsAsObject(data);
+                    if (safePath === 'cards') throw new Error('Penulisan seluruh node /cards dilarang. Tulis hanya cards/{id} atau PATCH key yang berubah.');
                     else if (/^monthlyDepositHistory\/[^/]+$/.test(safePath)) payload = serializeDepositHistoryAsObject(data);
                     if (payload !== null && payload !== undefined && (typeof payload !== 'object' || Array.isArray(payload))) {
                         throw new Error(`Penulisan ${safePath} ditolak: semua node Firebase wajib OBJECT.`);
@@ -2829,56 +2798,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                 }
             };
 
-            // Perbaikan Bug 2: Jangan sinkronkan kartu yang sudah sengaja dihapus
-            React.useEffect(() => {
-                if (!isAdminMode || !transactions || transactions.length === 0) return;
-                let addedAny = false;
-                const existingCleanNums = new Set(cards.map(c => (c.number || '').replace(/\D/g, '')));
-                const deletedSet = new Set(deletedCardNumbers);
-                const newCardsToAdd = [];
 
-                transactions.forEach(tx => {
-                    const cleanNum = (tx.etollNumber || '').replace(/\D/g, '');
-                    if (cleanNum && cleanNum.length >= 12 && !existingCleanNums.has(cleanNum) && !deletedSet.has(cleanNum)) {
-                        existingCleanNums.add(cleanNum);
-                        const officialData = OFFICIAL_DRIVER_MAP[cleanNum];
-                        const matchedPreset = INITIAL_CARDS.find(ic => (ic.number || '').replace(/\D/g, '') === cleanNum);
-                        const detected = detectBankFromCardNumber(tx.etollNumber, tx.merchant);
-
-                        let driverName = officialData ? officialData.name : (matchedPreset ? matchedPreset.label : null);
-                        let nopol = officialData ? officialData.nopol : (matchedPreset ? matchedPreset.nopol : null);
-
-                        if (!driverName) {
-                            driverName = (tx.merchant && !['bank bri', 'brimo', 'mandiri', 'livin'].some(b => tx.merchant.toLowerCase().includes(b))) 
-                                ? tx.merchant 
-                                : `Driver Baru (${cleanNum.slice(-4)})`;
-                        }
-                        if (!nopol) {
-                            nopol = 'AD 1214 XU';
-                        }
-
-                        newCardsToAdd.push({
-                            id: `card-${String(tx.etollNumber || '').replace(/\D/g, '').slice(-4)}-${Date.now()}`,
-                            label: driverName,
-                            nopol: nopol,
-                            number: formatCardNumber(tx.etollNumber),
-                            bank: detected.bank,
-                            color: detected.color
-                        });
-                        addedAny = true;
-                    }
-                });
-
-                if (addedAny && newCardsToAdd.length > 0) {
-                    // Tulis hanya bila ada kartu baru hasil deteksi transaksi; tidak ada penulisan ulang berkala.
-                    setCards(prev => {
-                        const updated = [...prev, ...newCardsToAdd];
-                        safeStorageSet('etoll_cards', JSON.stringify(updated));
-                        pushToCloud('cards', updated);
-                        return updated;
-                    });
-                }
-            }, [isAdminMode, transactions, deletedCardNumbers, cards]);
 
             const fetchCloudData = React.useCallback(async (pidOverride = null, monthOverride = null) => {
                 const targetPid = String(pidOverride !== null ? pidOverride : firebaseProjectId).trim();
@@ -2892,7 +2812,13 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                 const currentMonth = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
                 const requestedMonth = monthOverride || selectedMonth || currentMonth;
                 const readJson = async (path, query = '') => {
-                    const response = await fetch(`${baseUrl}/${path}.json${query}`, {
+                    if (!authUser || typeof authUser.getIdToken !== 'function') throw new Error('Sesi Firebase belum tersedia. Silakan login ulang.');
+                    const token = await authUser.getIdToken();
+                    if (!token) throw new Error('Token Firebase tidak tersedia.');
+                    const url = new URL(`${baseUrl}/${path}.json`);
+                    if (query) new URLSearchParams(query.replace(/^\?/, '')).forEach((value, key) => url.searchParams.set(key, value));
+                    url.searchParams.set('auth', token);
+                    const response = await fetch(url.toString(), {
                         cache: 'no-store',
                         headers: { 'Accept': 'application/json' }
                     });
@@ -2903,7 +2829,6 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                     }
                     return await response.json();
                 };
-
                 setKasbonDataMonth('');
                 console.info('[Firebase] Memuat data resmi:', requestedMonth);
                 setSyncStatus({ state: 'connecting', msg: `Menghubungkan ke Firebase ${targetPid}…` });
@@ -2915,10 +2840,10 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                     if (requestedMonth === 'ALL') {
                         try {
                             const keys = await readJson('transactionsByMonth', '?shallow=true');
+                            if (keys !== null && (typeof keys !== 'object' || Array.isArray(keys))) throw new Error('transactionsByMonth wajib OBJECT Firebase.');
                             monthKeys = Object.keys(keys || {}).filter(k => /^\d{4}-\d{2}$/.test(k)).sort();
                         } catch (e) {
-                            monthKeys = (cloudMonthKeys || []).filter(k => /^\d{4}-\d{2}$/.test(k));
-                            if (!monthKeys.length) throw e;
+                            throw e;
                         }
                     } else {
                         monthKeys = [requestedMonth];
@@ -2951,14 +2876,14 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                     // Node pendukung tidak boleh menggagalkan tampilan transaksi utama.
                     const optionalNodes = [
                         ['spjProfile', 'spjProfile'],
-                        ['cards', 'cards'],
-                        [`monthlyDeposits/${requestedMonth === 'ALL' ? currentMonth : requestedMonth}`, 'monthlyDepositsCurrentMonth']
+                        ['cards', 'cards']
                     ];
                     const optionalResults = await Promise.allSettled(optionalNodes.map(([path]) => readJson(path)));
                     optionalResults.forEach((result, index) => {
                         const path = optionalNodes[index][0];
                         if (result.status !== 'fulfilled') {
                             console.warn('[Firebase] Node pendukung gagal dibaca:', path, result.reason);
+                            if (path === 'cards') setCards([]);
                             return;
                         }
                         const data = result.value;
@@ -2968,7 +2893,6 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                             setCards(cloudCards);
 
                         }
-                        if (path === 'monthlyDepositsCurrentMonth') setMonthlyDeposits(prev => ({ ...prev, [requestedMonth === 'ALL' ? currentMonth : requestedMonth]: Number(data) || 0 }));
                     });
 
                     const historyMonths = [requestedMonth === 'ALL' ? currentMonth : requestedMonth];
@@ -2993,11 +2917,16 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                     return true;
                 } catch (e) {
                     const message = e?.message || 'Gagal membaca Firebase';
+                    setTransactions([]);
+                    setCards([]);
+                    setMonthlyDepositHistory({});
+                    setKasbonOpeningBalance(0);
+                    setKasbonLedgerStatus('error');
                     setSyncStatus({ state: 'error', msg: `Database TIDAK TERHUBUNG / baca gagal: ${message}` });
                     console.error('[Firebase] Pembacaan transaksi gagal:', message);
                     return false;
                 }
-            }, [firebaseProjectId, selectedMonth, cloudMonthKeys]);
+            }, [firebaseProjectId, selectedMonth, authUser]);
             // Temukan daftar bulan yang benar-benar tersedia di Firebase tanpa mengunduh isi transaksi.
             // shallow=true hanya mengambil nama node bulan, bukan seluruh record.
             // Saldo berjalan: hanya baca snapshot bulan sebelumnya, bukan seluruh transaksi historis.
@@ -3011,7 +2940,11 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                     const previousMonth = `${previousDate.getFullYear()}-${String(previousDate.getMonth()+1).padStart(2,'0')}`;
                     setKasbonLedgerStatus('loading');
                     try {
-                        const response = await fetch(`https://${firebaseProjectId}-default-rtdb.asia-southeast1.firebasedatabase.app/kasbonMonthlyBalances/${previousMonth}.json`, { cache: 'no-store', headers: { 'Accept': 'application/json' } });
+                        if (!authUser || typeof authUser.getIdToken !== 'function') throw new Error('Sesi Firebase belum tersedia.');
+                        const token = await authUser.getIdToken();
+                        const snapshotUrl = new URL(`https://${firebaseProjectId}-default-rtdb.asia-southeast1.firebasedatabase.app/kasbonMonthlyBalances/${previousMonth}.json`);
+                        snapshotUrl.searchParams.set('auth', token);
+                        const response = await fetch(snapshotUrl.toString(), { cache: 'no-store', headers: { 'Accept': 'application/json' } });
                         if (!response.ok) throw new Error(`Snapshot saldo bulan ${previousMonth}: HTTP ${response.status}`);
                         const snapshot = await response.json();
                         if (!active) return;
@@ -3026,6 +2959,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                         console.info('[Kasbon] Saldo awal dimuat dari snapshot:', previousMonth, snapshot.closingBalance);
                     } catch (error) {
                         if (!active) return;
+                        setKasbonOpeningBalance(0);
                         setKasbonLedgerStatus('error');
                         console.error('[Kasbon] Gagal membaca saldo berjalan:', error);
                     }
@@ -3038,16 +2972,20 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                 let cancelled = false;
                 const discoverCloudMonths = async () => {
                     try {
-                        const url = `https://${firebaseProjectId.trim()}-default-rtdb.asia-southeast1.firebasedatabase.app/transactionsByMonth.json?shallow=true`;
-                        const response = await fetch(url, { cache: 'no-store', headers: { 'Accept': 'application/json' } });
+                        if (!authUser || typeof authUser.getIdToken !== 'function') throw new Error('Sesi Firebase belum tersedia.');
+                        const token = await authUser.getIdToken();
+                        const url = new URL(`https://${firebaseProjectId.trim()}-default-rtdb.asia-southeast1.firebasedatabase.app/transactionsByMonth.json`);
+                        url.searchParams.set('shallow', 'true');
+                        url.searchParams.set('auth', token);
+                        const response = await fetch(url.toString(), { cache: 'no-store', headers: { 'Accept': 'application/json' } });
                         if (!response.ok) throw new Error(`HTTP ${response.status}`);
                         const data = await response.json();
-                        const months = data && typeof data === 'object'
-                            ? Object.keys(data).filter(key => /^\d{4}-\d{2}$/.test(key))
-                            : [];
+                        if (data !== null && (typeof data !== 'object' || Array.isArray(data))) throw new Error('transactionsByMonth wajib OBJECT Firebase.');
+                        const months = Object.keys(data || {}).filter(key => /^\d{4}-\d{2}$/.test(key)).sort();
                         if (!cancelled) setCloudMonthKeys(months);
                         console.info('[Firebase] Bulan transaksi tersedia:', months);
                     } catch (error) {
+                        if (!cancelled) setCloudMonthKeys([]);
                         console.warn('[Firebase] Tidak dapat mengambil daftar bulan:', error.message);
                     }
                 };
@@ -3109,49 +3047,6 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                 });
             };
 
-            const handleAddCard = (newCardData) => {
-                const formattedNum = formatCardNumber(newCardData.number);
-                if (!formattedNum) return null;
-                const cleanNum = formattedNum.replace(/\D/g, '');
-                
-                setDeletedCardNumbers(prev => prev.filter(n => n !== cleanNum));
-
-                const existing = cards.find(c => (c.number || '').replace(/\D/g, '') === cleanNum);
-                if (existing) {
-                    showToastNotification(`Kartu (${formattedNum}) sudah terdaftar sebelumnya.`, 'info');
-                    return existing;
-                }
-
-                const detected = detectBankFromCardNumber(formattedNum, newCardData.merchant || newCardData.label);
-                const newCard = {
-                    id: `card-${cleanNum.slice(-4)}-${Date.now()}`,
-                    label: newCardData.label || `${detected.label} (${cleanNum.slice(-4) || 'e-Toll'})`,
-                    nopol: (newCardData.nopol || 'AD 1214 XU').toUpperCase(),
-                    number: formattedNum,
-                    bank: newCardData.bank || detected.bank,
-                    color: detected.color
-                };
-                const updated = [...cards, newCard];
-                setCards(updated);
-                (async () => {
-                    try {
-                        if (await pushToCloud('cards/' + newCard.id, newCard) !== true) throw new Error('Firebase menolak penyimpanan kartu.');
-                        const token = await authUser.getIdToken();
-                        const verifyUrl = new URL(`https://${firebaseProjectId.trim()}-default-rtdb.asia-southeast1.firebasedatabase.app/cards/${newCard.id}.json`);
-                        verifyUrl.searchParams.set('auth', token);
-                        const response = await fetch(verifyUrl.toString(), { cache: 'no-store', headers: { 'Accept': 'application/json' } });
-                        if (!response.ok) throw new Error('Verifikasi kartu HTTP ' + response.status);
-                        const verified = await response.json();
-                        if (!verified || cardsCollectionSignature(verified) !== cardsCollectionSignature(newCard)) throw new Error('Data kartu baru berbeda dari yang dikirim.');
-                        showToastNotification(`Kartu baru (${formattedNum}) berhasil disimpan dan diverifikasi di Firebase.`, 'success');
-                    } catch (error) {
-                        setCards(previous => previous.filter(card => card.id !== newCard.id));
-                        showToastNotification(`Gagal menyimpan kartu: ${error.message || error}`, 'error');
-                    }
-                })();
-                return newCard;
-            };
-
             const handleSaveTransaction = async (txData) => {
                 showToastNotification('Koreksi transaksi melalui dashboard dinonaktifkan. Input operasional dilakukan melalui Bot Telegram.', 'info');
                 return false;
@@ -3198,16 +3093,34 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                 headers.set('Accept', 'application/json');
                 return fetch(url.toString(), { ...options, headers, cache: 'no-store' });
             };
+            const validateFirebaseObjectSchema = data => {
+                if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Root Firebase wajib OBJECT.');
+                const assertObject = (value, path) => {
+                    if (value !== null && (typeof value !== 'object' || Array.isArray(value))) throw new Error(path + ' wajib OBJECT Firebase.');
+                };
+                ['cards', 'masterDrivers', 'masterVehicles', 'transactionsByMonth', 'monthlyDeposits', 'monthlyDepositHistory', 'kasbonMonthlyBalances', 'spjProfile'].forEach(path => {
+                    if (Object.prototype.hasOwnProperty.call(data, path)) assertObject(data[path], path);
+                });
+                if (Object.prototype.hasOwnProperty.call(data, 'transactions')) throw new Error('Node legacy /transactions tidak diizinkan. Gunakan transactionsByMonth berbentuk OBJECT.');
+                ['transactionsByMonth', 'monthlyDeposits', 'monthlyDepositHistory', 'kasbonMonthlyBalances'].forEach(path => {
+                    const months = data[path];
+                    if (!months) return;
+                    Object.entries(months).forEach(([month, node]) => {
+                        assertObject(node, path + '/' + month);
+                        if (node && (path === 'transactionsByMonth' || path === 'monthlyDepositHistory')) {
+                            Object.entries(node).forEach(([id, row]) => assertObject(row, path + '/' + month + '/' + id));
+                        }
+                    });
+                });
+                return data;
+            };
             const readFirebaseRootForBackup = async () => {
                 const response = await firebaseBackupRequest('');
                 if (!response.ok) {
                     const detail = await response.text().catch(() => '');
                     throw new Error(`Gagal membaca Firebase (HTTP ${response.status})${detail ? ': ' + detail.slice(0,160) : ''}.`);
                 }
-                const data = await response.json();
-                if (!data || typeof data !== 'object' || Array.isArray(data))
-                    throw new Error('Struktur database kosong atau tidak valid; file backup tidak dibuat.');
-                return data;
+                return validateFirebaseObjectSchema(await response.json());
             };
             
             const initializeKasbonRunningBalances = async () => {
@@ -3223,14 +3136,13 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                         if (!response.ok) throw new Error(`Gagal membaca ${path}: HTTP ${response.status}`);
                         return response.json();
                     };
-                    const [txKeys, historyKeys, deposits] = await Promise.all([
+                    const [txKeys, historyKeys] = await Promise.all([
                         readNode('transactionsByMonth?shallow=true'),
-                        readNode('monthlyDepositHistory?shallow=true'),
-                        readNode('monthlyDeposits')
+                        readNode('monthlyDepositHistory?shallow=true')
                     ]);
                     const validObject = value => value === null || (typeof value === 'object' && !Array.isArray(value));
-                    if (!validObject(txKeys) || !validObject(historyKeys) || !validObject(deposits)) throw new Error('Node sumber saldo harus OBJECT Firebase.');
-                    const found = [...new Set([...Object.keys(txKeys || {}), ...Object.keys(historyKeys || {}), ...Object.keys(deposits || {})])]
+                    if (!validObject(txKeys) || !validObject(historyKeys)) throw new Error('Node sumber saldo harus OBJECT Firebase.');
+                    const found = [...new Set([...Object.keys(txKeys || {}), ...Object.keys(historyKeys || {})])]
                         .filter(month => /^\d{4}-\d{2}$/.test(month)).sort();
                     const now = new Date();
                     const thisMonth = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
@@ -3253,7 +3165,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                         if (!validObject(txData) || !validObject(historyData)) throw new Error(`Data ${month} bukan OBJECT; proses dihentikan.`);
                         const txList = Object.values(txData || {}).filter(tx => tx && typeof tx === 'object' && !Array.isArray(tx) && String(tx.date || '').slice(0,7) === month);
                         const history = Object.values(historyData || {}).filter(item => item && typeof item === 'object' && !Array.isArray(item));
-                        const depositTotal = history.length ? history.reduce((sum,item) => sum + (Number(item.amount) || 0),0) : (Number(deposits?.[month]) || 0);
+                        const depositTotal = history.reduce((sum,item) => sum + (Number(item.amount) || 0),0);
                         const spendingTotal = txList.reduce((sum,tx) => sum + (Number(tx.amount) || 0),0);
                         const openingBalance = closingBalance;
                         closingBalance = openingBalance + depositTotal - spendingTotal;
@@ -3281,162 +3193,6 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
             };
 
 
-            const monthOfTx = (tx) => {
-                const d = String(tx?.date || '').slice(0,10);
-                if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return null;
-                const dt = new Date(`${d}T00:00:00Z`);
-                return Number.isNaN(dt.getTime()) || dt.toISOString().slice(0,10) !== d ? null : d.slice(0,7);
-            };
-            const inspectMigration = async () => {
-                setMigrationBusy(true);
-                setMigrationProgress('Memeriksa node ARRAY lama di Firebase…');
-                try {
-                    const root = await readFirebaseRootForBackup();
-                    const found = [];
-                    const addIfArray = (path, value) => { if (Array.isArray(value)) found.push(path); };
-                    addIfArray('cards', root.cards);
-                    addIfArray('masterDrivers', root.masterDrivers);
-                    addIfArray('masterVehicles', root.masterVehicles);
-                    if (root.transactionsByMonth && typeof root.transactionsByMonth === 'object' && !Array.isArray(root.transactionsByMonth)) {
-                        Object.entries(root.transactionsByMonth).forEach(([month, value]) => addIfArray(`transactionsByMonth/${month}`, value));
-                    }
-                    if (root.monthlyDepositHistory && typeof root.monthlyDepositHistory === 'object' && !Array.isArray(root.monthlyDepositHistory)) {
-                        Object.entries(root.monthlyDepositHistory).forEach(([month, value]) => addIfArray(`monthlyDepositHistory/${month}`, value));
-                    }
-                    addIfArray('transactions', root.transactions);
-                    setMigrationPreview({ paths: found });
-                    setMigrationReport({ status: found.length ? 'needs_migration' : 'already_object', sourceCount: found.length, rows: found.map(path => ({ month: path, ok: false })) });
-                    setMigrationProgress(found.length
-                        ? `Ditemukan ${found.length} node ARRAY. Jalankan migrasi; ARRAY sumber baru akan diganti/dihapus setelah OBJECT lolos verifikasi.`
-                        : 'Tidak ditemukan ARRAY pada node data yang diperiksa.');
-                    showToastNotification(found.length ? `Ditemukan ${found.length} node ARRAY lama.` : 'Node yang diperiksa sudah OBJECT atau kosong.', found.length ? 'info' : 'success');
-                } catch (error) {
-                    setMigrationPreview(null);
-                    setMigrationReport({ status: 'error', sourceCount: 0, rows: [] });
-                    setMigrationProgress(`Pemeriksaan gagal: ${error.message || error}`);
-                    showToastNotification('Pemeriksaan ARRAY gagal.', 'error');
-                } finally { setMigrationBusy(false); }
-            };
-            const runMigration = async () => {
-                if (!migrationPreview || !Array.isArray(migrationPreview.paths)) {
-                    showToastNotification('Jalankan pemeriksaan ARRAY terlebih dahulu.', 'error'); return;
-                }
-                if (!authUser || authUser.isAnonymous === true || !isAdminMode || authClaims.admin !== true) {
-                    showToastNotification('Migrasi hanya dapat dilakukan oleh akun Admin Firebase.', 'error'); return;
-                }
-                if (!window.confirm('Migrasi akan mengubah node ARRAY menjadi OBJECT. Node ARRAY hanya akan dihapus setelah data OBJECT berhasil dibaca ulang dan cocok 100%. Download backup terlebih dahulu. Lanjutkan?')) return;
-                setMigrationBusy(true);
-                const migrated = [];
-                const requestJson = async (path) => {
-                    const response = await firebaseBackupRequest(path);
-                    if (!response.ok) throw new Error(`Gagal membaca ${path} (HTTP ${response.status}).`);
-                    return response.json();
-                };
-                const putAndVerify = async (path, object) => {
-                    if (!object || typeof object !== 'object' || Array.isArray(object)) throw new Error(`Target ${path} bukan OBJECT.`);
-                    const write = await firebaseBackupRequest(path, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(object) });
-                    if (!write.ok) throw new Error(`Gagal menulis ${path} (HTTP ${write.status}).`);
-                    const verify = await requestJson(path);
-                    if (stableJsonStringify(verify) !== stableJsonStringify(object)) throw new Error(`Verifikasi OBJECT ${path} tidak cocok; sumber ARRAY tidak dihapus.`);
-                };
-                const safeKey = value => {
-                    const key = String(value || '').trim();
-                    if (!key || /[.#$\[\]\/]/.test(key)) throw new Error(`Key Firebase tidak valid: ${key || '(kosong)'}`);
-                    return key;
-                };
-                try {
-                    const base = await readFirebaseRootForBackup();
-                    const pending = migrationPreview.paths.slice();
-                    for (let index = 0; index < pending.length; index++) {
-                        const path = pending[index];
-                        setMigrationProgress(`Migrasi ${path} (${index + 1}/${pending.length})…`);
-                        if (path === 'transactions') {
-                            const legacy = await requestJson('transactions');
-                            if (!Array.isArray(legacy)) throw new Error('/transactions berubah sejak pemeriksaan; migrasi dihentikan.');
-                            const groups = {};
-                            legacy.filter(Boolean).forEach((tx, i) => {
-                                if (!tx || typeof tx !== 'object' || Array.isArray(tx)) throw new Error(`Transaksi legacy indeks ${i} tidak valid.`);
-                                const month = monthOfTx(tx);
-                                if (!month) throw new Error(`Tanggal transaksi legacy indeks ${i} tidak valid; sumber tidak dihapus.`);
-                                const id = safeKey(tx.id ?? String(i));
-                                if (!groups[month]) groups[month] = {};
-                                if (groups[month][id] && stableJsonStringify(groups[month][id]) !== stableJsonStringify(tx)) throw new Error(`ID transaksi duplikat ${id} pada ${month}.`);
-                                groups[month][id] = { ...tx, id };
-                            });
-                            for (const [month, rows] of Object.entries(groups)) {
-                                const targetPath = `transactionsByMonth/${month}`;
-                                const existing = await requestJson(targetPath);
-                                if (existing !== null && (typeof existing !== 'object' || Array.isArray(existing))) throw new Error(`${targetPath} bukan OBJECT; sumber /transactions dipertahankan.`);
-                                const merged = { ...(existing || {}) };
-                                for (const [id, tx] of Object.entries(rows)) {
-                                    if (merged[id] && stableJsonStringify(merged[id]) !== stableJsonStringify(tx)) throw new Error(`Konflik ID ${id} pada ${targetPath}; sumber /transactions dipertahankan.`);
-                                    merged[id] = tx;
-                                }
-                                await putAndVerify(targetPath, merged);
-                            }
-                            const verifyLegacy = await requestJson('transactions');
-                            if (!Array.isArray(verifyLegacy) || stableJsonStringify(verifyLegacy) !== stableJsonStringify(legacy)) throw new Error('/transactions berubah saat migrasi; sumber tidak dihapus.');
-                            const del = await firebaseBackupRequest('transactions', { method: 'DELETE' });
-                            if (!del.ok) throw new Error(`OBJECT bulan terverifikasi, tetapi penghapusan /transactions gagal (HTTP ${del.status}).`);
-                            if (await requestJson('transactions') !== null) throw new Error('/transactions belum kosong setelah penghapusan; periksa Firebase.');
-                            migrated.push('/transactions → transactionsByMonth (sumber ARRAY dihapus)');
-                            continue;
-                        }
-                        const source = await requestJson(path);
-                        if (!Array.isArray(source)) throw new Error(`${path} berubah sejak pemeriksaan atau bukan ARRAY; dilewati.`);
-                        let object = {};
-                        if (path === 'cards') {
-                            source.filter(Boolean).forEach((card, i) => {
-                                if (!card || typeof card !== 'object' || Array.isArray(card)) throw new Error(`Kartu indeks ${i} tidak valid.`);
-                                const id = safeKey(card.id);
-                                if (object[id]) throw new Error(`ID kartu duplikat: ${id}`);
-                                object[id] = { ...card, id };
-                            });
-                            normalizeCardsCollection(object);
-                        } else if (path === 'masterDrivers' || path === 'masterVehicles') {
-                            const prefix = path === 'masterDrivers' ? 'driver_' : 'vehicle_';
-                            source.forEach((value, index) => {
-                                const name = String(value || '').trim();
-                                if (!name) return;
-                                // Firebase RTDB keys cannot contain . # $ / [ ].
-                                // Hex-encode every Unicode code point so the key contains only safe characters.
-                                const encodedName = Array.from(name.toLowerCase(), char =>
-                                    char.codePointAt(0).toString(16)
-                                ).join('_');
-                                const key = prefix + encodedName;
-                                if (Object.prototype.hasOwnProperty.call(object, key) && object[key] !== name) {
-                                    throw new Error(`Nama master duplikat dengan key sama pada indeks ${index}: ${name}`);
-                                }
-                                object[key] = name;
-                            });
-                        } else if (path.startsWith('transactionsByMonth/')) {
-                            source.filter(Boolean).forEach((tx, i) => {
-                                if (!tx || typeof tx !== 'object' || Array.isArray(tx)) throw new Error(`Transaksi indeks ${i} tidak valid.`);
-                                const id = safeKey(tx.id ?? String(i));
-                                if (object[id]) throw new Error(`ID transaksi duplikat: ${id}`);
-                                object[id] = { ...tx, id };
-                            });
-                        } else if (path.startsWith('monthlyDepositHistory/')) {
-                            source.filter(Boolean).forEach((entry, i) => {
-                                if (!entry || typeof entry !== 'object' || Array.isArray(entry)) throw new Error(`Riwayat deposit indeks ${i} tidak valid.`);
-                                const id = safeKey(entry.id ?? `deposit_${i}`);
-                                if (object[id]) throw new Error(`ID deposit duplikat: ${id}`);
-                                object[id] = { ...entry, id };
-                            });
-                        }
-                        await putAndVerify(path, object);
-                        migrated.push(path + ' (ARRAY diganti OBJECT terverifikasi)');
-                    }
-                    setMigrationReport({ status: 'done', sourceCount: pending.length, rows: migrated.map(month => ({ month, ok: true })) });
-                    setMigrationProgress(`Migrasi selesai. ${migrated.length} node berhasil diverifikasi. ARRAY lama telah diganti atau dihapus hanya setelah verifikasi.`);
-                    setMigrationPreview(null);
-                    showToastNotification('Migrasi OBJECT selesai dan seluruh target terverifikasi.', 'success');
-                } catch (error) {
-                    setMigrationReport({ status: 'partial', sourceCount: migrated.length, rows: migrated.map(month => ({ month, ok: true })) });
-                    setMigrationProgress(`Migrasi berhenti: ${error.message || error}. Node yang belum lolos verifikasi tidak dihapus.`);
-                    showToastNotification('Migrasi berhenti; ARRAY yang belum terverifikasi dipertahankan.', 'error');
-                } finally { setMigrationBusy(false); }
-            };
             const handleDownloadBackup = async () => {
                 setBackupBusy(true);
                 try {
@@ -3469,6 +3225,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                     if (parsed.projectId !== firebaseProjectId)
                         throw new Error('Backup berasal dari proyek Firebase yang berbeda. Pemulihan dibatalkan.');
                     const data = parsed.data;
+                    validateFirebaseObjectSchema(data);
                     if (!data || typeof data !== 'object' || Array.isArray(data) ||
                         !Object.keys(data).some(key => ['transactionsByMonth','cards','monthlyDeposits','spjProfile'].includes(key)))
                         throw new Error('Isi backup tidak memiliki struktur data RekapToll yang valid.');
@@ -3604,11 +3361,10 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                 transactions.forEach(t => {
                     if (t.date && t.date.length >= 7) setM.add(t.date.substring(0, 7));
                 });
-                Object.keys(monthlyDeposits || {}).forEach(m => setM.add(m));
                 Object.keys(monthlyDepositHistory || {}).forEach(m => setM.add(m));
                 cloudMonthKeys.forEach(m => setM.add(m));
                 return Array.from(setM).sort().reverse();
-            }, [transactions, monthlyDeposits, monthlyDepositHistory, cloudMonthKeys]);
+            }, [transactions, monthlyDepositHistory, cloudMonthKeys]);
 
             // Perbaikan Bug 5: Pisahkan transaksi per bulan (untuk Dashboard & SPJ) dari pencarian spesifik tabel
             const monthlyTransactions = React.useMemo(() => {
@@ -3760,12 +3516,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
             };
 
             const kasbonCalculationMonth = selectedMonth === 'ALL' ? currentYearMonth : selectedMonth;
-            const getMonthDeposit = month => {
-                const entries = monthlyDepositHistory[month] || [];
-                return entries.length
-                    ? entries.reduce((sum, item) => sum + (Number(item.amount) || 0), 0)
-                    : (Number(monthlyDeposits[month]) || 0);
-            };
+            const getMonthDeposit = month => (monthlyDepositHistory[month] || []).reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
             const carriedDepositBalance = kasbonOpeningBalance;
             const activeDeposit = getMonthDeposit(kasbonCalculationMonth);
             const openingDepositBalance = kasbonOpeningBalance;
@@ -4243,7 +3994,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                                                                                 {item.label}
                                                                             </h4>
                                                                             <p className="text-[10px] text-amber-300 font-mono font-bold">
-                                                                                {item.nopol || 'AD 1214 XU'} • <span className="text-slate-400">{item.number}</span>
+                                                                                {item.nopol || 'Belum dipasangkan'} • <span className="text-slate-400">{item.number}</span>
                                                                             </p>
                                                                         </div>
                                                                     </div>
@@ -4569,7 +4320,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                                             <span className="text-xs font-bold text-slate-400">Rp</span>
                                             <input 
                                                 type="number" 
-                                                value={monthlyDeposits[selectedMonth === 'ALL' ? currentYearMonth : selectedMonth] ?? 0}
+                                                value={(monthlyDepositHistory[selectedMonth === 'ALL' ? currentYearMonth : selectedMonth] || []).reduce((sum, item) => sum + (Number(item.amount) || 0), 0)}
                                                 readOnly
                                                 className="p-2 bg-slate-950 border border-slate-700 rounded-xl text-white font-mono font-bold text-sm w-44"
                                             />
@@ -4937,19 +4688,13 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                             <section className="max-w-5xl mx-auto p-4 sm:p-6 space-y-5">
                                 <div className="p-5 rounded-2xl border border-emerald-700/50 bg-slate-900/80">
                                     <h2 className="text-lg font-black text-emerald-300 flex items-center gap-2"><i className="fa-solid fa-shield-halved"></i> Backup & Pemulihan Database JSON</h2>
-                                    <p className="text-sm text-slate-300 mt-2">Backup seluruh database Firebase dan migrasi node ARRAY lama ke OBJECT. Penghapusan sumber hanya dilakukan setelah data OBJECT dibaca ulang dan cocok.</p>
+                                    <p className="text-sm text-slate-300 mt-2">Backup dan pemulihan database Firebase. Data operasional menggunakan struktur OBJECT.</p>
                                     <div className="mt-4 rounded-xl border border-amber-700/50 bg-amber-950/20 p-4 space-y-2">
                                          <h3 className="text-sm font-black text-amber-300">Inisialisasi Saldo Berjalan Kasbon</h3>
                                          <p className="text-xs text-slate-300">Dilakukan satu kali setelah pembaruan. Membaca riwayat lama untuk membuat saldo akhir per bulan. Setelah itu, pembacaan normal hanya memakai snapshot bulan sebelumnya dan data bulan aktif.</p>
-                                         <button onClick={initializeKasbonRunningBalances} disabled={kasbonBackfillBusy || backupBusy || migrationBusy} className="px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white text-sm font-bold">{kasbonBackfillBusy ? 'Membangun saldo…' : 'Inisialisasi / Hitung Ulang Saldo Berjalan'}</button>
+                                         <button onClick={initializeKasbonRunningBalances} disabled={kasbonBackfillBusy || backupBusy} className="px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white text-sm font-bold">{kasbonBackfillBusy ? 'Membangun saldo…' : 'Inisialisasi / Hitung Ulang Saldo Berjalan'}</button>
                                          {kasbonBackfillProgress && <p className="text-xs text-slate-300">{kasbonBackfillProgress}</p>}
                                      </div>
-                                     <div className="mt-4 flex flex-wrap gap-3">
-                                        <button onClick={inspectMigration} disabled={backupBusy || migrationBusy} className="px-4 py-3 rounded-xl bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white text-sm font-bold">Periksa ARRAY</button>
-                                        <button onClick={runMigration} disabled={backupBusy || migrationBusy || !migrationPreview} className="px-4 py-3 rounded-xl bg-sky-700 hover:bg-sky-600 disabled:opacity-50 text-white text-sm font-bold">{migrationBusy ? 'Migrasi…' : 'Migrasikan ke OBJECT'}</button>
-                                    </div>
-                                    {migrationProgress && <p className="text-xs text-slate-300 mt-2">{migrationProgress}</p>}
-                                    {migrationReport && <p className="text-xs text-slate-400 mt-1">Node terdeteksi/diproses: {migrationReport.sourceCount || 0}</p>}
                                     <div className="mt-4 flex flex-wrap gap-3">
                                         <button onClick={handleDownloadBackup} disabled={backupBusy} className="px-4 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-sm font-bold"><i className="fa-solid fa-download mr-2"></i>{backupBusy ? 'Memproses…' : 'Download Backup JSON'}</button>
                                     </div>
@@ -4980,11 +4725,9 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                                 setCards={setCards} 
                                 transactions={transactions} 
                                 setTransactions={setTransactions} 
-                                setMonthlyDeposits={setMonthlyDeposits} 
                                 firebaseProjectId={firebaseProjectId} 
                                 fetchCloudData={fetchCloudData} 
                                 showToastNotification={showToastNotification} 
-                                handleAddCard={handleAddCard} 
                                 deletedCardNumbers={deletedCardNumbers} 
                                 setDeletedCardNumbers={setDeletedCardNumbers} 
                                 pushToCloud={pushToCloud}
@@ -5075,8 +4818,12 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                                                 setDepositModalDate(getLocalDateString().slice(0,7) === m ? getLocalDateString() : `${m}-01`);
                                                 if (firebaseProjectId) {
                                                     try {
-                                                        const url = `https://${firebaseProjectId.trim()}-default-rtdb.asia-southeast1.firebasedatabase.app/monthlyDepositHistory/${m}.json`;
-                                                        const response = await fetch(url, { cache: 'no-store' });
+                                                        if (!authUser || typeof authUser.getIdToken !== 'function') throw new Error('Sesi Firebase belum tersedia. Silakan login ulang.');
+                                                        const token = await authUser.getIdToken();
+                                                        if (!token) throw new Error('Token Firebase tidak tersedia. Silakan login ulang.');
+                                                        const url = new URL(`https://${firebaseProjectId.trim()}-default-rtdb.asia-southeast1.firebasedatabase.app/monthlyDepositHistory/${m}.json`);
+                                                        url.searchParams.set('auth', token);
+                                                        const response = await fetch(url.toString(), { cache: 'no-store', headers: { 'Accept': 'application/json' } });
                                                         if (!response.ok) throw new Error(`HTTP ${response.status}`);
                                                         const data = await response.json();
                                                         if (data !== null && (typeof data !== 'object' || Array.isArray(data))) throw new Error(`monthlyDepositHistory/${m} wajib OBJECT Firebase.`);
@@ -5136,7 +4883,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                                         <p className="text-[10px] font-black uppercase tracking-wider text-purple-300">Riwayat Pengisian {depositModalMonth}</p>
                                         <div className="flex justify-between items-center rounded-lg bg-purple-500/10 px-2.5 py-2">
                                             <span className="text-[10px] text-slate-300">Total pengisian bulan ini</span>
-                                            <strong className="text-sm text-emerald-300 font-mono">{formatRupiah((monthlyDepositHistory[depositModalMonth] || []).reduce((sum, item) => sum + (Number(item.amount) || 0), 0) + ((monthlyDepositHistory[depositModalMonth] || []).length ? 0 : (Number(monthlyDeposits[depositModalMonth]) || 0)))}</strong>
+                                            <strong className="text-sm text-emerald-300 font-mono">{formatRupiah((monthlyDepositHistory[depositModalMonth] || []).reduce((sum, item) => sum + (Number(item.amount) || 0), 0))}</strong>
                                         </div>
                                         {(monthlyDepositHistory[depositModalMonth] || []).length === 0 ? <p className="text-[11px] text-slate-500">Belum ada riwayat pengisian pada bulan ini.</p> : <div className="max-h-52 overflow-y-auto space-y-2">{[...(monthlyDepositHistory[depositModalMonth] || [])].sort((a,b) => String(b.date).localeCompare(String(a.date))).map(item => <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2 text-[11px]"><div className="min-w-0"><p className="font-bold text-white">{formatDateIndo(item.date)}{String(item.id || '').startsWith('opening_') ? ' · Saldo awal' : ''}</p><p className="text-emerald-300 font-mono">{formatRupiah(item.amount)}</p>{item.proofName && <p className="text-[9px] text-slate-500 truncate">{item.proofName}</p>}</div><div className="flex items-center gap-2">{item.proofData ? <a href={item.proofData} target="_blank" rel="noreferrer" className="text-blue-300 underline">Lihat JPG</a> : <span className="text-slate-500">Tanpa bukti</span>}{!String(item.id || '').startsWith('opening_') && <><button type="button" onClick={() => startEditDeposit(depositModalMonth, item)} className="px-2 py-1 rounded-md bg-amber-500/15 text-amber-300 hover:bg-amber-500/30 font-bold"><i className="fa-solid fa-pen"></i> Edit</button><button type="button" onClick={() => deleteDepositEntry(depositModalMonth, item)} className="px-2 py-1 rounded-md bg-rose-500/15 text-rose-300 hover:bg-rose-500/30 font-bold"><i className="fa-solid fa-trash"></i> Hapus</button></>}</div></div>)}</div>}
                                     </div>
@@ -5208,7 +4955,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
 
                                 <div className="space-y-1.5">
                                     <label className="block text-[11px] font-bold text-slate-300">
-                                        <i className="fa-solid fa-lock mr-1 text-rose-400"></i> Masukkan Password Admin (anda321):
+                                        <i className="fa-solid fa-lock mr-1 text-rose-400"></i> Masukkan Password Admin:
                                     </label>
                                     <input 
                                         type="password"
