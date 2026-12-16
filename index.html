@@ -2583,6 +2583,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
             const [authClaims, setAuthClaims] = React.useState({});
             const [adminPassError, setAdminPassError] = React.useState('');
             const [selectedMonth, setSelectedMonth] = React.useState(currentYearMonth);
+            const [cloudMonthKeys, setCloudMonthKeys] = React.useState([]);
             const [backupBusy, setBackupBusy] = React.useState(false);
             const [restoreFile, setRestoreFile] = React.useState(null);
             const [restorePreview, setRestorePreview] = React.useState(null);
@@ -3014,8 +3015,10 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                         const data = await response.json();
                         if (data !== null && (typeof data !== 'object' || Array.isArray(data))) throw new Error('transactionsByMonth wajib OBJECT Firebase.');
                         const months = Object.keys(data || {}).filter(key => /^\d{4}-\d{2}$/.test(key)).sort();
+                        if (!cancelled) setCloudMonthKeys(months);
                         console.info('[Firebase] Bulan transaksi tersedia:', months);
                     } catch (error) {
+                        if (!cancelled) setCloudMonthKeys([]);
                         console.warn('[Firebase] Tidak dapat mengambil daftar bulan:', error.message);
                     }
                 };
