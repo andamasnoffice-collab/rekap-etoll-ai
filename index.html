@@ -605,10 +605,8 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
             const savePendingCardChanges = async () => {
                 if (!isAdminMode || !cardDraftDirty || cardSaveBusy) return false;
                 setCardSaveBusy(true);
-                const written = [];
                 try {
                     if (!String(firebaseProjectId || '').trim()) throw new Error('Firebase Project ID belum tersedia.');
-                    // Selalu ambil kondisi terbaru dari Firebase; jangan memakai snapshot kartu yang mungkin sudah usang.
                     const latestObject = await readMasterFirebaseObject('cards');
                     const latestCards = normalizeCardsCollection(latestObject);
                     const draftIds = Object.keys(cardDrafts);
@@ -620,17 +618,40 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                     const updatedCards = [...latestById.values()];
                     const plates = new Map();
                     updatedCards.forEach(card => {
-                        const plate = String(card.nopol || '').trim().toUpperCase().replace(/\s+/g, ' ');
+                        const plate = String(card.nopol || '').trim().toUpperCase().replace(/\\s+/g, ' ');
                         if (plate && plates.has(plate)) throw new Error('Nopol ' + plate + ' digunakan pada lebih dari satu kartu.');
                         if (plate) plates.set(plate, card.id);
                     });
+                    // Satu PATCH pada node /cards: seluruh perubahan pasangan dikirim atomik,
+                    // tanpa PUT satu-per-satu dan tanpa menimpa kartu lain yang tidak diedit.
+                    const patch = {};
                     for (const id of draftIds) {
                         const nextCard = latestById.get(String(id));
                         const previousCard = latestCards.find(card => String(card.id) === String(id));
-                        if (JSON.stringify(previousCard) === JSON.stringify(nextCard)) continue;
-                        if (await pushToCloud('cards/' + id, nextCard) !== true) throw new Error('Gagal menyimpan kartu ' + (nextCard.number || id) + '.');
-                        written.push({ id: String(id), previous: previousCard });
+                        if (cardsCollectionSignature(previousCard) !== cardsCollectionSignature(nextCard)) {
+                            const firebaseKey = Object.keys(latestObject).find(key => String(latestObject[key]?.id || key) === String(id));
+                            if (!firebaseKey) throw new Error('Key Firebase untuk kartu ' + (nextCard.number || id) + ' tidak ditemukan.');
+                            patch[firebaseKey] = nextCard;
+                        }
                     }
+                    if (Object.keys(patch).length) {
+                        const token = await getMasterFirebaseToken();
+                        const url = new URL('https://' + String(firebaseProjectId).trim() + '-default-rtdb.asia-southeast1.firebasedatabase.app/cards.json');
+                        url.searchParams.set('auth', token);
+                        const response = await fetch(url.toString(), {
+                            method: 'PATCH',
+                            cache: 'no-store',
+                            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                            body: JSON.stringify(patch)
+                        });
+                        if (!response.ok) {
+                            let detail = '';
+                            try { detail = await response.text(); } catch (_) {}
+                            throw new Error('Firebase PATCH cards HTTP ' + response.status + (detail ? ': ' + detail.slice(0, 180) : ''));
+                        }
+                        await response.json();
+                    }
+                    // Verifikasi semua pasangan yang diminta langsung dari Firebase.
                     const verifiedObject = await readMasterFirebaseObject('cards');
                     const verified = normalizeCardsCollection(verifiedObject);
                     const verifiedById = new Map(verified.map(card => [String(card.id), card]));
@@ -638,22 +659,17 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                         const expected = latestById.get(String(id));
                         const actual = verifiedById.get(String(id));
                         if (!actual || cardsCollectionSignature(actual) !== cardsCollectionSignature(expected)) {
-                            throw new Error('Verifikasi Firebase gagal untuk kartu ' + (expected?.number || id) + '.');
+                            throw new Error('Verifikasi Firebase gagal untuk kartu ' + (expected?.number || id) + '. Data belum dinyatakan tersimpan.');
                         }
                     }
                     setCards(verified);
                     safeStorageSet('etoll_cards', JSON.stringify(verified));
                     setCardDrafts({});
-                    showToastNotification('Pasangan kartu berhasil disimpan dan diverifikasi dari Firebase terbaru.', 'success');
+                    showToastNotification('Seluruh pasangan berhasil disimpan sekaligus dan diverifikasi dari Firebase.', 'success');
                     return true;
                 } catch (error) {
-                    // Kembalikan hanya record yang sempat ditulis; kartu lain tidak disentuh.
-                    for (const item of written.reverse()) {
-                        try { await pushToCloud('cards/' + item.id, item.previous); }
-                        catch (rollbackError) { console.error('[Pairing] Rollback gagal:', item.id, rollbackError); }
-                    }
-                    console.error('[Pairing] Simpan gagal:', error);
-                    showToastNotification('Gagal menyimpan pasangan: ' + (error.message || error) + '. Perubahan draft tetap tersedia.', 'error');
+                    console.error('[Pairing] Simpan/verifikasi gagal:', error);
+                    showToastNotification('Simpan pasangan belum terkonfirmasi: ' + (error.message || error) + '. Draft tetap tersedia; periksa Firebase sebelum mencoba ulang.', 'error');
                     return false;
                 } finally { setCardSaveBusy(false); }
             };
