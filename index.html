@@ -1222,7 +1222,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                                     {securityModal.type !== 'DELETE_CARD' && (
                                         <div>
                                             <label className="block text-[11px] font-bold text-slate-300 mb-1">
-                                                Masukkan Password (anda321):
+                                                Masukkan Password:
                                             </label>
                                             <input
                                                 type="password"
@@ -2319,7 +2319,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                             {/* KONFIRMASI PASSWORD EDIT TRANSAKSI */}
                             <div className="p-3 bg-amber-950/40 rounded-xl border border-amber-800/60 space-y-1.5">
                                 <label className="block text-[10px] font-bold text-amber-300">
-                                    <i className="fa-solid fa-lock mr-1 text-amber-400"></i> Password Admin Konfirmasi (anda321):
+                                    <i className="fa-solid fa-lock mr-1 text-amber-400"></i> Password Admin Konfirmasi:
                                 </label>
                                 <input 
                                     type="password"
@@ -2502,7 +2502,6 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
             // Konfigurasi Firebase ditanam langsung pada aplikasi; tidak membaca ID dari halaman atau localStorage.
             const FIREBASE_PROJECT_ID = 'rekaptoll-production';
             const [firebaseProjectId] = React.useState(FIREBASE_PROJECT_ID);
-            const [cloudMonthKeys, setCloudMonthKeys] = React.useState([]);
             const [geminiApiKey, setGeminiApiKey] = React.useState(() => safeStorageGet('etoll_gemini_key') || '');
             const [gdriveWebhookUrl, setGdriveWebhookUrl] = React.useState(() => safeStorageGet('etoll_gdrive_webhook') || '');
 
@@ -2953,7 +2952,6 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                     setCards([]);
                     setMonthlyDeposits({});
                     setMonthlyDepositHistory({});
-                    setCloudMonthKeys([]);
                     setKasbonOpeningBalance(0);
                     setKasbonLedgerStatus('error');
                     setSyncStatus({ state: 'error', msg: `Database TIDAK TERHUBUNG / baca gagal: ${message}` });
@@ -3016,10 +3014,8 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                         const data = await response.json();
                         if (data !== null && (typeof data !== 'object' || Array.isArray(data))) throw new Error('transactionsByMonth wajib OBJECT Firebase.');
                         const months = Object.keys(data || {}).filter(key => /^\d{4}-\d{2}$/.test(key)).sort();
-                        if (!cancelled) setCloudMonthKeys(months);
                         console.info('[Firebase] Bulan transaksi tersedia:', months);
                     } catch (error) {
-                        if (!cancelled) setCloudMonthKeys([]);
                         console.warn('[Firebase] Tidak dapat mengambil daftar bulan:', error.message);
                     }
                 };
@@ -4751,7 +4747,6 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                                 firebaseProjectId={firebaseProjectId} 
                                 fetchCloudData={fetchCloudData} 
                                 showToastNotification={showToastNotification} 
-                                handleAddCard={handleAddCard} 
                                 deletedCardNumbers={deletedCardNumbers} 
                                 setDeletedCardNumbers={setDeletedCardNumbers} 
                                 pushToCloud={pushToCloud}
@@ -4975,7 +4970,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
 
                                 <div className="space-y-1.5">
                                     <label className="block text-[11px] font-bold text-slate-300">
-                                        <i className="fa-solid fa-lock mr-1 text-rose-400"></i> Masukkan Password Admin (anda321):
+                                        <i className="fa-solid fa-lock mr-1 text-rose-400"></i> Masukkan Password Admin:
                                     </label>
                                     <input 
                                         type="password"
