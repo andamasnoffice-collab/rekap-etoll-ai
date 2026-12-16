@@ -2678,8 +2678,19 @@
 
             const serializeCardsAsObject = (rows) => {
                 if (!Array.isArray(rows)) throw new Error('Data kartu internal harus berupa daftar yang valid.');
+                // State UI memang berupa ARRAY; hanya payload Firebase yang wajib OBJECT.
+                // Validasi setiap baris dengan membentuk OBJECT keyed by ID sebelum disimpan.
                 const result = {};
-                normalizeCardsCollection(rows).forEach(card => { result[card.id] = card; });
+                rows.filter(card => card !== null && card !== undefined).forEach((card, index) => {
+                    if (!card || typeof card !== 'object' || Array.isArray(card)) {
+                        throw new Error(`Kartu internal indeks ${index} tidak valid.`);
+                    }
+                    const id = String(card.id || '').trim();
+                    if (!id || /[.#$\\[\\]\\/]/.test(id)) throw new Error(`ID kartu indeks ${index} tidak valid.`);
+                    if (Object.prototype.hasOwnProperty.call(result, id)) throw new Error(`ID kartu duplikat: ${id}`);
+                    result[id] = { ...card, id };
+                });
+                normalizeCardsCollection(result);
                 return result;
             };
 
