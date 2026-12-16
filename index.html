@@ -4542,6 +4542,7 @@ function MasterDataTab({ isAdminMode, cards, setCards, transactions, setTransact
                                                                 <td className="py-2.5 px-3 font-mono text-slate-300 font-bold whitespace-nowrap">{item.number}</td>
                                                                 <td className="py-2.5 px-3">
                                                                     <input
+                                                                        key={`spj-driver-${item.number}-${item.label || ''}`}
                                                                         type="text"
                                                                         defaultValue={item.label}
                                                                         onBlur={(e) => {
@@ -4554,6 +4555,7 @@ function MasterDataTab({ isAdminMode, cards, setCards, transactions, setTransact
                                                                 </td>
                                                                 <td className="py-2.5 px-3">
                                                                     <input
+                                                                        key={`spj-nopol-${item.number}-${item.nopol || ''}`}
                                                                         type="text"
                                                                         defaultValue={item.nopol}
                                                                         onBlur={(e) => {
