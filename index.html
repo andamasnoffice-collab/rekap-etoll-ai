@@ -2688,7 +2688,8 @@
                     const id = String(card.id || '').trim();
                     if (!id || id.includes('.') || id.includes('#') || id.includes('
                     if (Object.prototype.hasOwnProperty.call(result, id)) throw new Error(`ID kartu duplikat: ${id}`);
-                    result[id] = { ...card, id };
+                    const normalizedCard = { ...card, id };
+                    result[normalizedCard.id] = normalizedCard;
                 });
                 normalizeCardsCollection(result);
                 return result;
