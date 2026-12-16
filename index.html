@@ -2957,8 +2957,13 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                     const previousMonth = `${previousDate.getFullYear()}-${String(previousDate.getMonth()+1).padStart(2,'0')}`;
                     setKasbonLedgerStatus('loading');
                     try {
-                        if (!authUser || typeof authUser.getIdToken !== 'function') throw new Error('Sesi Firebase belum tersedia.');
-                        const token = await authUser.getIdToken();
+                        // Tunggu sesi Firebase siap; state React authUser bisa belum terisi
+                        // ketika effect pertama berjalan pada mode tamu.
+                        const readUser = authUser || window.rekaptollAuth?.currentUser || await window.rekaptollAuthReady;
+                        if (!readUser || typeof readUser.getIdToken !== 'function') {
+                            throw new Error('Sesi Firebase tamu belum tersedia. Periksa Firebase Authentication.');
+                        }
+                        const token = await readUser.getIdToken();
                         const snapshotUrl = new URL(`https://${firebaseProjectId}-default-rtdb.asia-southeast1.firebasedatabase.app/kasbonMonthlyBalances/${previousMonth}.json`);
                         snapshotUrl.searchParams.set('auth', token);
                         const response = await fetch(snapshotUrl.toString(), { cache: 'no-store', headers: { 'Accept': 'application/json' } });
