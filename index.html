@@ -554,7 +554,25 @@
     </script>
 
     <script type="text/babel">
-        function MasterDataTab({ isAdminMode, cards, setCards, transactions, setTransactions, setMonthlyDeposits, firebaseProjectId, fetchCloudData, showToastNotification, handleAddCard, deletedCardNumbers, setDeletedCardNumbers, pushToCloud }) {
+        function normalizeCardsCollection(data) {
+    if (data === null || data === undefined) return [];
+    if (typeof data !== 'object' || Array.isArray(data)) throw new Error('Master /cards wajib OBJECT Firebase. Format ARRAY ditolak; jalankan migrasi satu kali terlebih dahulu.');
+    const entries = Object.entries(data).filter(([, card]) => card !== null);
+    const ids = new Set(), numbers = new Set();
+    return entries.map(([key, rawCard]) => {
+        if (!rawCard || typeof rawCard !== 'object' || Array.isArray(rawCard)) throw new Error('Elemen master kartu tidak valid.');
+        const id = String(rawCard.id || key || '').trim();
+        const number = String(rawCard.number || '').replace(/\D/g, '');
+        if (!id || /[.#$\[\]\/]/.test(id)) throw new Error('ID kartu tidak valid.');
+        if (number.length !== 16) throw new Error('Nomor kartu harus 16 digit.');
+        if (ids.has(id) || numbers.has(number)) throw new Error('ID atau nomor kartu duplikat.');
+        ids.add(id); numbers.add(number);
+        return { ...rawCard, id };
+    });
+}
+
+
+function MasterDataTab({ isAdminMode, cards, setCards, transactions, setTransactions, setMonthlyDeposits, firebaseProjectId, fetchCloudData, showToastNotification, handleAddCard, deletedCardNumbers, setDeletedCardNumbers, pushToCloud }) {
             const [securityModal, setSecurityModal] = React.useState(null);
             const [passwordInput, setPasswordInput] = React.useState('');
             const [passError, setPassError] = React.useState('');
@@ -2655,25 +2673,6 @@
             const deleteDepositEntry = async (month, item) => {
                 showToastNotification('Hapus deposit melalui dashboard dinonaktifkan. Gunakan Bot Telegram/admin backend.', 'info');
                 return false;
-            };
-
-            // State UI tetap berupa array agar kompatibel dengan komponen React,
-            // sedangkan bentuk kanonis Firebase /cards selalu OBJECT dengan key = ID kartu.
-            const normalizeCardsCollection = (data) => {
-                if (data === null || data === undefined) return [];
-                if (typeof data !== 'object' || Array.isArray(data)) throw new Error('Master /cards wajib OBJECT Firebase. Format ARRAY ditolak; jalankan migrasi satu kali terlebih dahulu.');
-                const entries = Object.entries(data).filter(([, card]) => card !== null);
-                const ids = new Set(), numbers = new Set();
-                return entries.map(([key, rawCard]) => {
-                    if (!rawCard || typeof rawCard !== 'object' || Array.isArray(rawCard)) throw new Error('Elemen master kartu tidak valid.');
-                    const id = String(rawCard.id || key || '').trim();
-                    const number = String(rawCard.number || '').replace(/\D/g, '');
-                    if (!id || /[.#$\[\]\/]/.test(id)) throw new Error('ID kartu tidak valid.');
-                    if (number.length !== 16) throw new Error('Nomor kartu harus 16 digit.');
-                    if (ids.has(id) || numbers.has(number)) throw new Error('ID atau nomor kartu duplikat.');
-                    ids.add(id); numbers.add(number);
-                    return { ...rawCard, id };
-                });
             };
 
             const serializeCardsAsObject = (rows) => {
