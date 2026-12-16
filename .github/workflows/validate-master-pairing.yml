@@ -59,7 +59,7 @@ jobs:
                   output_path = Path(temp) / f"script-{index}.js"
                   source_path.write_text(source, encoding="utf-8")
                   result = subprocess.run(
-                      ["npx", "--yes", "esbuild@0.25.0", str(source_path), "--loader=jsx", f"--outfile={output_path}", "--log-level=error"],
+                      ["npx", "--yes", "esbuild@0.25.0", str(source_path), f"--outfile={output_path}", "--log-level=error"],
                       text=True, capture_output=True
                   )
                   if result.returncode:
