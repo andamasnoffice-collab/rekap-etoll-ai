@@ -591,7 +591,7 @@ function MasterDataTab({ isAdminMode, cards, setCards, transactions, setTransact
                     const updatedCards = cards.map(card => ({...card, ...(cardDrafts[String(card.id)] || {})}));
                     const plates = new Set();
                     updatedCards.forEach(card => {
-                        const plate = String(card.nopol || '').trim().toUpperCase().replace(/\\s+/g, ' ');
+                        const plate = String(card.nopol || '').trim().toUpperCase().replace(/\s+/g, ' ');
                         if (plate && plates.has(plate)) throw new Error('Nopol '+plate+' digunakan pada lebih dari satu kartu.');
                         if (plate) plates.add(plate);
                     });
@@ -600,7 +600,7 @@ function MasterDataTab({ isAdminMode, cards, setCards, transactions, setTransact
                     const response = await fetch(url, {cache:'no-store'});
                     if (!response.ok) throw new Error('Verifikasi Firebase HTTP '+response.status);
                     const verified = normalizeCardsCollection((await response.json()) || {});
-                    const signature = list => JSON.stringify(list.map(c => ({id:String(c.id),number:String(c.number||'').replace(/\\D/g,''),label:String(c.label||''),nopol:String(c.nopol||'').trim().toUpperCase().replace(/\\s+/g,' ')})).sort((a,b)=>a.id.localeCompare(b.id)));
+                    const signature = list => JSON.stringify(list.map(c => ({id:String(c.id),number:String(c.number||'').replace(/\D/g,''),label:String(c.label||''),nopol:String(c.nopol||'').trim().toUpperCase().replace(/\s+/g,' ')})).sort((a,b)=>a.id.localeCompare(b.id)));
                     if (signature(verified) !== signature(updatedCards)) throw new Error('Data Firebase berbeda dari data yang dikirim.');
                     setCards(verified);
                     safeStorageSet('etoll_cards', JSON.stringify(verified));
