@@ -596,8 +596,11 @@ function MasterDataTab({ isAdminMode, cards, setCards, transactions, setTransact
                         if (plate) plates.add(plate);
                     });
                     if (await pushToCloud('cards', updatedCards) !== true) throw new Error('Firebase tidak mengonfirmasi penyimpanan.');
-                    const url = 'https://'+firebaseProjectId.trim()+'-default-rtdb.asia-southeast1.firebasedatabase.app/cards.json';
-                    const response = await fetch(url, {cache:'no-store'});
+                    const verifyToken = await authUser.getIdToken();
+                    if (!verifyToken) throw new Error('Token Firebase Admin tidak tersedia untuk verifikasi.');
+                    const verifyUrl = new URL('https://'+firebaseProjectId.trim()+'-default-rtdb.asia-southeast1.firebasedatabase.app/cards.json');
+                    verifyUrl.searchParams.set('auth', verifyToken);
+                    const response = await fetch(verifyUrl.toString(), {cache:'no-store', headers:{'Accept':'application/json'}});
                     if (!response.ok) throw new Error('Verifikasi Firebase HTTP '+response.status);
                     const verified = normalizeCardsCollection((await response.json()) || {});
                     const signature = list => JSON.stringify(list.map(c => ({id:String(c.id),number:String(c.number||'').replace(/\D/g,''),label:String(c.label||''),nopol:String(c.nopol||'').trim().toUpperCase().replace(/\s+/g,' ')})).sort((a,b)=>a.id.localeCompare(b.id)));
@@ -2737,9 +2740,12 @@ function MasterDataTab({ isAdminMode, cards, setCards, transactions, setTransact
                 }
                 try {
                     const targetPid = firebaseProjectId.trim();
-                    // Jangan membatalkan PUT dengan AbortController: pada beberapa koneksi
-                    // browser lokal, request dibatalkan sebelum Firebase mengembalikan respons.
-                    const url = `https://${targetPid}-default-rtdb.asia-southeast1.firebasedatabase.app/${safePath}.json`;
+                    const idToken = await authUser.getIdToken();
+                    if (!idToken) throw new Error('Token Firebase Admin tidak tersedia. Silakan login ulang.');
+                    // Semua REST write harus membawa token sesi Admin agar Firebase Rules
+                    // dapat memverifikasi auth.token.admin.
+                    const url = new URL(`https://${targetPid}-default-rtdb.asia-southeast1.firebasedatabase.app/${safePath}.json`);
+                    url.searchParams.set('auth', idToken);
                     let payload = data;
                     if (safePath === 'cards') payload = serializeCardsAsObject(data);
                     else if (/^monthlyDepositHistory\/[^/]+$/.test(safePath)) payload = serializeDepositHistoryAsObject(data);
