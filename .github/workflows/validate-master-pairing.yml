@@ -14,6 +14,63 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Compile every inline Babel/JSX script
+        run: |
+          npx --yes esbuild@0.25.0 --version
+          python - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+          import subprocess
+          import sys
+          import tempfile
+
+          class BabelScriptExtractor(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.active = False
+                  self.parts = []
+                  self.scripts = []
+
+              def handle_starttag(self, tag, attrs):
+                  if tag.lower() == "script":
+                      attrs = dict(attrs)
+                      self.active = attrs.get("type", "").lower() == "text/babel"
+                      if self.active:
+                          self.parts = []
+
+              def handle_data(self, data):
+                  if self.active:
+                      self.parts.append(data)
+
+              def handle_endtag(self, tag):
+                  if tag.lower() == "script" and self.active:
+                      self.scripts.append("".join(self.parts))
+                      self.active = False
+
+          parser = BabelScriptExtractor()
+          parser.feed(Path("index.html").read_text(encoding="utf-8"))
+          if not parser.scripts:
+              print("FAIL - no inline text/babel scripts found")
+              sys.exit(1)
+
+          with tempfile.TemporaryDirectory() as temp:
+              for index, source in enumerate(parser.scripts, 1):
+                  source_path = Path(temp) / f"script-{index}.jsx"
+                  output_path = Path(temp) / f"script-{index}.js"
+                  source_path.write_text(source, encoding="utf-8")
+                  result = subprocess.run(
+                      ["npx", "--yes", "esbuild@0.25.0", str(source_path), "--loader=jsx", f"--outfile={output_path}", "--log-level=error"],
+                      text=True, capture_output=True
+                  )
+                  if result.returncode:
+                      print(f"FAIL - Babel/JSX script {index} did not compile")
+                      print(result.stderr)
+                      sys.exit(result.returncode)
+                  print(f"PASS - Babel/JSX script {index} compiles")
+
+          print(f"\\n{len(parser.scripts)}/{len(parser.scripts)} Babel/JSX scripts compiled")
+          PY
+
       - name: Validate Firebase OBJECT-only schema and write safeguards
         run: |
           python - <<'PY'
