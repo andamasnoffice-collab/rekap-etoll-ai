@@ -605,10 +605,8 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
             const savePendingCardChanges = async () => {
                 if (!isAdminMode || !cardDraftDirty || cardSaveBusy) return false;
                 setCardSaveBusy(true);
-                const written = [];
                 try {
                     if (!String(firebaseProjectId || '').trim()) throw new Error('Firebase Project ID belum tersedia.');
-                    // Selalu ambil kondisi terbaru dari Firebase; jangan memakai snapshot kartu yang mungkin sudah usang.
                     const latestObject = await readMasterFirebaseObject('cards');
                     const latestCards = normalizeCardsCollection(latestObject);
                     const draftIds = Object.keys(cardDrafts);
@@ -624,13 +622,36 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                         if (plate && plates.has(plate)) throw new Error('Nopol ' + plate + ' digunakan pada lebih dari satu kartu.');
                         if (plate) plates.set(plate, card.id);
                     });
+                    // Satu PATCH pada node /cards: seluruh perubahan pasangan dikirim atomik,
+                    // tanpa PUT satu-per-satu dan tanpa menimpa kartu lain yang tidak diedit.
+                    const patch = {};
                     for (const id of draftIds) {
                         const nextCard = latestById.get(String(id));
                         const previousCard = latestCards.find(card => String(card.id) === String(id));
-                        if (JSON.stringify(previousCard) === JSON.stringify(nextCard)) continue;
-                        if (await pushToCloud('cards/' + id, nextCard) !== true) throw new Error('Gagal menyimpan kartu ' + (nextCard.number || id) + '.');
-                        written.push({ id: String(id), previous: previousCard });
+                        if (cardsCollectionSignature(previousCard) !== cardsCollectionSignature(nextCard)) {
+                            const firebaseKey = Object.keys(latestObject).find(key => String(latestObject[key]?.id || key) === String(id));
+                            if (!firebaseKey) throw new Error('Key Firebase untuk kartu ' + (nextCard.number || id) + ' tidak ditemukan.');
+                            patch[firebaseKey] = nextCard;
+                        }
                     }
+                    if (Object.keys(patch).length) {
+                        const token = await getMasterFirebaseToken();
+                        const url = new URL('https://' + String(firebaseProjectId).trim() + '-default-rtdb.asia-southeast1.firebasedatabase.app/cards.json');
+                        url.searchParams.set('auth', token);
+                        const response = await fetch(url.toString(), {
+                            method: 'PATCH',
+                            cache: 'no-store',
+                            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                            body: JSON.stringify(patch)
+                        });
+                        if (!response.ok) {
+                            let detail = '';
+                            try { detail = await response.text(); } catch (_) {}
+                            throw new Error('Firebase PATCH cards HTTP ' + response.status + (detail ? ': ' + detail.slice(0, 180) : ''));
+                        }
+                        await response.json();
+                    }
+                    // Verifikasi semua pasangan yang diminta langsung dari Firebase.
                     const verifiedObject = await readMasterFirebaseObject('cards');
                     const verified = normalizeCardsCollection(verifiedObject);
                     const verifiedById = new Map(verified.map(card => [String(card.id), card]));
@@ -638,22 +659,17 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                         const expected = latestById.get(String(id));
                         const actual = verifiedById.get(String(id));
                         if (!actual || cardsCollectionSignature(actual) !== cardsCollectionSignature(expected)) {
-                            throw new Error('Verifikasi Firebase gagal untuk kartu ' + (expected?.number || id) + '.');
+                            throw new Error('Verifikasi Firebase gagal untuk kartu ' + (expected?.number || id) + '. Data belum dinyatakan tersimpan.');
                         }
                     }
                     setCards(verified);
                     safeStorageSet('etoll_cards', JSON.stringify(verified));
                     setCardDrafts({});
-                    showToastNotification('Pasangan kartu berhasil disimpan dan diverifikasi dari Firebase terbaru.', 'success');
+                    showToastNotification('Seluruh pasangan berhasil disimpan sekaligus dan diverifikasi dari Firebase.', 'success');
                     return true;
                 } catch (error) {
-                    // Kembalikan hanya record yang sempat ditulis; kartu lain tidak disentuh.
-                    for (const item of written.reverse()) {
-                        try { await pushToCloud('cards/' + item.id, item.previous); }
-                        catch (rollbackError) { console.error('[Pairing] Rollback gagal:', item.id, rollbackError); }
-                    }
-                    console.error('[Pairing] Simpan gagal:', error);
-                    showToastNotification('Gagal menyimpan pasangan: ' + (error.message || error) + '. Perubahan draft tetap tersedia.', 'error');
+                    console.error('[Pairing] Simpan/verifikasi gagal:', error);
+                    showToastNotification('Simpan pasangan belum terkonfirmasi: ' + (error.message || error) + '. Draft tetap tersedia; periksa Firebase sebelum mencoba ulang.', 'error');
                     return false;
                 } finally { setCardSaveBusy(false); }
             };
@@ -662,6 +678,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
             const [passError, setPassError] = React.useState('');
             const [showNewCardInput, setShowNewCardInput] = React.useState(false);
             const [newCardData, setNewCardData] = React.useState({ label: '', nopol: '', number: '', bank: 'BCA' });
+            const [manualCardSaving, setManualCardSaving] = React.useState(false);
             const [editingCard, setEditingCard] = React.useState(null);
             const [updateLinkedTxs, setUpdateLinkedTxs] = React.useState(true);
             const [usageSort, setUsageSort] = React.useState('active');
@@ -710,18 +727,39 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                 setPassError('');
             };
 
-            const handleCreateCardManual = (e) => {
+            const handleCreateCardManual = async e => {
                 e.preventDefault();
-                if (!isAdminMode) { showToastNotification('Login Admin diperlukan untuk menambah kartu.', 'error'); return; }
-                if (!newCardData.number || newCardData.number.replace(/\D/g, '').length < 16) {
-                    showToastNotification('Nomor kartu harus 16 digit.', 'error');
-                    return;
-                }
-                const res = handleAddCard(newCardData);
-                if (res) {
+                if (!isAdminMode || manualCardSaving) { if (!isAdminMode) showToastNotification('Login Admin diperlukan untuk menambah kartu.', 'error'); return; }
+                const label = String(newCardData.label || '').trim();
+                const nopol = String(newCardData.nopol || '').trim().toUpperCase().replace(/\s+/g, ' ');
+                const number = String(newCardData.number || '').replace(/\D/g, '');
+                if (!label) { showToastNotification('Nama driver wajib diisi.', 'error'); return; }
+                if (!nopol) { showToastNotification('Nomor polisi wajib diisi.', 'error'); return; }
+                if (number.length !== 16) { showToastNotification('Nomor e-Toll harus tepat 16 digit.', 'error'); return; }
+                setManualCardSaving(true);
+                try {
+                    const latestObject = await readMasterFirebaseObject('cards');
+                    const latestCards = normalizeCardsCollection(latestObject);
+                    if (latestCards.some(card => String(card.number || '').replace(/\D/g, '') === number)) throw new Error('Nomor kartu tersebut sudah terdaftar.');
+                    if (latestCards.some(card => normalizePlate(card.nopol) === normalizePlate(nopol))) throw new Error('Nopol tersebut sudah dipasangkan ke kartu lain.');
+                    const detected = detectBankFromCardNumber(number, label);
+                    const id = 'card-' + number.slice(-4) + '-' + Date.now();
+                    const newCard = { id, label, nopol, number: formatCardNumber(number), bank: newCardData.bank || detected.bank, color: detected.color };
+                    if (await pushToCloud('cards/' + id, newCard) !== true) throw new Error('Firebase tidak mengonfirmasi penyimpanan kartu.');
+                    const verified = normalizeCardsCollection(await readMasterFirebaseObject('cards'));
+                    const saved = verified.find(card => String(card.id) === id);
+                    if (!saved || cardsCollectionSignature(saved) !== cardsCollectionSignature(newCard)) throw new Error('Verifikasi baca ulang Firebase gagal. Kartu belum dinyatakan tersimpan.');
+                    setCards(verified);
+                    safeStorageSet('etoll_cards', JSON.stringify(verified));
+                    setDeletedCardNumbers(prev => prev.filter(value => value !== number));
+                    safeStorageSet('etoll_deleted_cards', JSON.stringify((deletedCardNumbers || []).filter(value => value !== number)));
                     setNewCardData({ label: '', nopol: '', number: '', bank: 'BCA' });
                     setShowNewCardInput(false);
-                }
+                    showToastNotification('Kartu baru berhasil disimpan dan diverifikasi di Firebase.', 'success');
+                } catch (error) {
+                    console.error('[Kartu Manual] Simpan/verifikasi gagal:', error);
+                    showToastNotification('Kartu manual gagal disimpan: ' + (error.message || error), 'error');
+                } finally { setManualCardSaving(false); }
             };
 
             const handleSaveEditCard = async (e) => {
@@ -961,6 +999,66 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                             </button>
                         </div>
 
+                        {showNewCardInput && (
+                            <form onSubmit={handleCreateCardManual} className="p-4 bg-slate-900/90 rounded-2xl border border-slate-800 space-y-3">
+                                <h4 className="text-xs font-bold text-brand-300 uppercase tracking-wider">Tambah Kartu Baru</h4>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 text-xs">
+                                    <div>
+                                        <label className="block text-[10px] font-bold text-slate-400 mb-1">Nama Driver</label>
+                                        <input 
+                                            type="text" 
+                                            placeholder="Contoh: Saiful Pramono" 
+                                            value={newCardData.label} 
+                                            onChange={e => setNewCardData({...newCardData, label: e.target.value})}
+                                            className="w-full p-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white font-medium"
+                                            required
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-[10px] font-bold text-slate-400 mb-1">No. Polisi (Nopol)</label>
+                                        <input 
+                                            type="text" 
+                                            placeholder="Contoh: AD 1214 XU" 
+                                            value={newCardData.nopol} 
+                                            onChange={e => setNewCardData({...newCardData, nopol: e.target.value.toUpperCase()})}
+                                            className="w-full p-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white font-bold uppercase"
+                                            required
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-[10px] font-bold text-slate-400 mb-1">Nomor e-Toll</label>
+                                        <input 
+                                            type="text" 
+                                            placeholder="6013 5001 9148 5664" 
+                                            value={newCardData.number} 
+                                            onChange={e => setNewCardData({...newCardData, number: formatCardNumber(e.target.value)})}
+                                            className="w-full p-2.5 bg-slate-950 border border-slate-700 rounded-xl font-mono text-white"
+                                            required
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-[10px] font-bold text-slate-400 mb-1">Bank / Penerbit</label>
+                                        <select 
+                                            value={newCardData.bank} 
+                                            onChange={e => setNewCardData({...newCardData, bank: e.target.value})}
+                                            className="w-full p-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white font-bold"
+                                        >
+                                            <option value="BCA">BCA Flazz</option>
+                                            <option value="Mandiri">Mandiri e-Money</option>
+                                            <option value="BRI">BRI Brizzi</option>
+                                            <option value="BNI">BNI TapCash</option>
+                                            <option value="Bank DKI">Bank DKI JakCard</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div className="flex justify-end pt-1">
+                                    <button type="submit" disabled={manualCardSaving || !isAdminMode} className="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold text-xs px-4 py-2 rounded-xl transition">
+                                        {manualCardSaving ? "Menyimpan…" : "Simpan Kartu"}
+                                    </button>
+                                </div>
+                            </form>
+                        )}
+
                         <div className="rounded-2xl border border-indigo-700/50 bg-slate-950/70 p-4 space-y-3">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                                 <div>
@@ -1017,65 +1115,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                             })()}
                         </div>
 
-                        {showNewCardInput && (
-                            <form onSubmit={handleCreateCardManual} className="p-4 bg-slate-900/90 rounded-2xl border border-slate-800 space-y-3">
-                                <h4 className="text-xs font-bold text-brand-300 uppercase tracking-wider">Tambah Kartu Baru</h4>
-                                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
-                                    <div>
-                                        <label className="block text-[10px] font-bold text-slate-400 mb-1">Nama Driver</label>
-                                        <input 
-                                            type="text" 
-                                            placeholder="Contoh: Saiful Pramono" 
-                                            value={newCardData.label} 
-                                            onChange={e => setNewCardData({...newCardData, label: e.target.value})}
-                                            className="w-full p-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white font-medium"
-                                            required
-                                        />
-                                    </div>
-                                    <div>
-                                        <label className="block text-[10px] font-bold text-slate-400 mb-1">No. Polisi (Nopol)</label>
-                                        <input 
-                                            type="text" 
-                                            placeholder="Contoh: AD 1214 XU" 
-                                            value={newCardData.nopol} 
-                                            onChange={e => setNewCardData({...newCardData, nopol: e.target.value.toUpperCase()})}
-                                            className="w-full p-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white font-bold uppercase"
-                                            required
-                                        />
-                                    </div>
-                                    <div>
-                                        <label className="block text-[10px] font-bold text-slate-400 mb-1">Nomor e-Toll</label>
-                                        <input 
-                                            type="text" 
-                                            placeholder="6013 5001 9148 5664" 
-                                            value={newCardData.number} 
-                                            onChange={e => setNewCardData({...newCardData, number: formatCardNumber(e.target.value)})}
-                                            className="w-full p-2.5 bg-slate-950 border border-slate-700 rounded-xl font-mono text-white"
-                                            required
-                                        />
-                                    </div>
-                                    <div>
-                                        <label className="block text-[10px] font-bold text-slate-400 mb-1">Bank / Penerbit</label>
-                                        <select 
-                                            value={newCardData.bank} 
-                                            onChange={e => setNewCardData({...newCardData, bank: e.target.value})}
-                                            className="w-full p-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white font-bold"
-                                        >
-                                            <option value="BCA">BCA Flazz</option>
-                                            <option value="Mandiri">Mandiri e-Money</option>
-                                            <option value="BRI">BRI Brizzi</option>
-                                            <option value="BNI">BNI TapCash</option>
-                                            <option value="Bank DKI">Bank DKI JakCard</option>
-                                        </select>
-                                    </div>
-                                </div>
-                                <div className="flex justify-end pt-1">
-                                    <button type="submit" className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs px-4 py-2 rounded-xl transition">
-                                        Simpan Kartu
-                                    </button>
-                                </div>
-                            </form>
-                        )}
+
 
                         {(() => {
                             const now = new Date();
