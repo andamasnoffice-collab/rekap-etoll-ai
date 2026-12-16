@@ -3687,8 +3687,8 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                             const detected = detectBankFromCardNumber(formattedNum, t.merchant);
                             cardMap[cleanNum] = {
                                 id: 'unregistered-' + cleanNum,
-                                label: `${t.merchant || detected.label}`,
-                                nopol: 'AD 1214 XU',
+                                label: '',
+                                nopol: '',
                                 bank: detected.bank,
                                 number: formattedNum,
                                 total: 0,
@@ -4585,7 +4585,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                                                     <i className="fa-solid fa-id-card-clip"></i>
                                                     <span>Pengaturan Nama Driver & No. Polisi Yang Dicetak Pada SPJ ({selectedMonth})</span>
                                                 </h4>
-                                                <p className="text-[11px] text-slate-400 mt-0.5">Edit nama pengemudi dan plat nopol kendaraan langsung di sini untuk menyesuaikan lembar cetak SPJ.</p>
+                                                <p className="text-[11px] text-slate-400 mt-0.5">Nama driver dan nopol mengikuti pasangan pada Master Kelola Kartu & Kendaraan e-Toll. Untuk mengubahnya, edit pasangan di Master lalu tekan Simpan ke Firebase.</p>
                                             </div>
                                             <div className="flex items-center gap-2 shrink-0">
                                                 <div className="flex items-center gap-1.5 bg-slate-950 px-3 py-1.5 rounded-xl border border-slate-700">
@@ -4630,30 +4630,10 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                                                                 <td className="py-2.5 px-3 text-center font-bold text-slate-400">{idx + 1}</td>
                                                                 <td className="py-2.5 px-3 font-mono text-slate-300 font-bold whitespace-nowrap">{item.number}</td>
                                                                 <td className="py-2.5 px-3">
-                                                                    <input
-                                                                        key={`spj-driver-${item.number}-${item.label || ''}`}
-                                                                        type="text"
-                                                                        defaultValue={item.label}
-                                                                        onBlur={(e) => {
-                                                                            const value = e.target.value;
-                                                                            if (value !== String(item.label || '')) saveSpjCardField(item, 'label', value);
-                                                                        }}
-                                                                        className="w-full p-2 bg-slate-950 border border-slate-700 rounded-lg text-white font-medium text-xs focus:ring-1 focus:ring-amber-400"
-                                                                        placeholder="Masukkan nama driver..."
-                                                                    />
+                                                                    <span className="block p-2 text-white font-medium text-xs">{item.label || <span className="text-slate-500 italic">Belum dipasangkan di Master</span>}</span>
                                                                 </td>
                                                                 <td className="py-2.5 px-3">
-                                                                    <input
-                                                                        key={`spj-nopol-${item.number}-${item.nopol || ''}`}
-                                                                        type="text"
-                                                                        defaultValue={item.nopol}
-                                                                        onBlur={(e) => {
-                                                                            const value = e.target.value;
-                                                                            if (value !== String(item.nopol || '')) saveSpjCardField(item, 'nopol', value);
-                                                                        }}
-                                                                        className="w-full p-2 bg-slate-950 border border-slate-700 rounded-lg text-amber-300 font-mono font-bold uppercase text-xs focus:ring-1 focus:ring-amber-400"
-                                                                        placeholder="Contoh: AD 1060 XA"
-                                                                    />
+                                                                    <span className="block p-2 text-amber-300 font-mono font-bold uppercase text-xs">{item.nopol || <span className="text-slate-500 italic font-sans font-normal normal-case">Belum dipasangkan di Master</span>}</span>
                                                                 </td>
                                                                 <td className="py-2.5 px-3 text-right font-black text-brand-300 whitespace-nowrap">
                                                                     {formatRupiah(item.total)}
