@@ -3643,6 +3643,33 @@ function MasterDataTab({ isAdminMode, cards, setCards, transactions, setTransact
                 return list;
             }, [cardBreakdown, spjSortBy]);
 
+            const saveSpjCardField = async (item, field, rawValue) => {
+                if (!isAdminMode) { showToastNotification('Login Admin diperlukan untuk mengubah nama driver/nopol SPJ.', 'error'); return false; }
+                if (!['label', 'nopol'].includes(field)) return false;
+                const cleanNumber = String(item.number || '').replace(/\D/g, '');
+                if (cleanNumber.length !== 16) { showToastNotification('Nomor kartu tidak valid; perubahan SPJ tidak disimpan.', 'error'); return false; }
+                const value = field === 'nopol' ? String(rawValue || '').trim().toUpperCase().replace(/\s+/g, ' ') : String(rawValue || '').trim();
+                const existing = cards.find(card => String(card.number || '').replace(/\D/g, '') === cleanNumber);
+                const detected = detectBankFromCardNumber(item.number);
+                const updatedCard = {
+                    ...(existing || { id: item.id && !String(item.id).startsWith('unregistered-') ? item.id : `card-${cleanNumber.slice(-4)}-${Date.now()}`, number: formatCardNumber(item.number), bank: item.bank || detected.bank, color: detected.color }),
+                    [field]: value
+                };
+                const updatedCards = existing ? cards.map(card => String(card.id) === String(existing.id) ? updatedCard : card) : [...cards, updatedCard];
+                try {
+                    const saved = await pushToCloud('cards', updatedCards);
+                    if (saved !== true) throw new Error('Firebase tidak mengonfirmasi penyimpanan master kartu.');
+                    setCards(updatedCards);
+                    safeStorageSet('etoll_cards', JSON.stringify(updatedCards));
+                    showToastNotification('Perubahan driver/kendaraan SPJ berhasil disimpan dan disamakan dengan master kartu.', 'success');
+                    return true;
+                } catch (error) {
+                    console.error('[SPJ] Gagal menyimpan perubahan kartu:', error);
+                    showToastNotification(`Perubahan SPJ gagal disimpan: ${error.message || error}`, 'error');
+                    return false;
+                }
+            };
+
             const kasbonCalculationMonth = selectedMonth === 'ALL' ? currentYearMonth : selectedMonth;
             const getMonthDeposit = month => {
                 const entries = monthlyDepositHistory[month] || [];
@@ -4514,62 +4541,24 @@ function MasterDataTab({ isAdminMode, cards, setCards, transactions, setTransact
                                                                 <td className="py-2.5 px-3 text-center font-bold text-slate-400">{idx + 1}</td>
                                                                 <td className="py-2.5 px-3 font-mono text-slate-300 font-bold whitespace-nowrap">{item.number}</td>
                                                                 <td className="py-2.5 px-3">
-                                                                    <input 
+                                                                    <input
                                                                         type="text"
-                                                                        value={item.label}
-                                                                        onChange={(e) => {
-                                                                            const val = e.target.value;
-                                                                            setCards(prev => {
-                                                                                const existingIdx = prev.findIndex(c => (c.number || '').replace(/\D/g, '') === clean);
-                                                                                let updated;
-                                                                                if (existingIdx >= 0) {
-                                                                                    updated = [...prev];
-                                                                                    updated[existingIdx] = { ...updated[existingIdx], label: val };
-                                                                                } else {
-                                                                                    const detected = detectBankFromCardNumber(item.number);
-                                                                                    updated = [...prev, {
-                                                                                        id: `card-${String(item.number || '').replace(/\D/g, '').slice(-4)}-${Date.now()}`,
-                                                                                        label: val,
-                                                                                        nopol: item.nopol || 'AD 1060 XA',
-                                                                                        number: item.number,
-                                                                                        bank: detected.bank,
-                                                                                        color: detected.color
-                                                                                    }];
-                                                                                }
-                                                                                pushToCloud('cards', updated);
-                                                                                return updated;
-                                                                            });
+                                                                        defaultValue={item.label}
+                                                                        onBlur={(e) => {
+                                                                            const value = e.target.value;
+                                                                            if (value !== String(item.label || '')) saveSpjCardField(item, 'label', value);
                                                                         }}
                                                                         className="w-full p-2 bg-slate-950 border border-slate-700 rounded-lg text-white font-medium text-xs focus:ring-1 focus:ring-amber-400"
                                                                         placeholder="Masukkan nama driver..."
                                                                     />
                                                                 </td>
                                                                 <td className="py-2.5 px-3">
-                                                                    <input 
+                                                                    <input
                                                                         type="text"
-                                                                        value={item.nopol}
-                                                                        onChange={(e) => {
-                                                                            const val = e.target.value.toUpperCase();
-                                                                            setCards(prev => {
-                                                                                const existingIdx = prev.findIndex(c => (c.number || '').replace(/\D/g, '') === clean);
-                                                                                let updated;
-                                                                                if (existingIdx >= 0) {
-                                                                                    updated = [...prev];
-                                                                                    updated[existingIdx] = { ...updated[existingIdx], nopol: val };
-                                                                                } else {
-                                                                                    const detected = detectBankFromCardNumber(item.number);
-                                                                                    updated = [...prev, {
-                                                                                        id: `card-${String(item.number || '').replace(/\D/g, '').slice(-4)}-${Date.now()}`,
-                                                                                        label: item.label,
-                                                                                        nopol: val,
-                                                                                        number: item.number,
-                                                                                        bank: detected.bank,
-                                                                                        color: detected.color
-                                                                                    }];
-                                                                                }
-                                                                                pushToCloud('cards', updated);
-                                                                                return updated;
-                                                                            });
+                                                                        defaultValue={item.nopol}
+                                                                        onBlur={(e) => {
+                                                                            const value = e.target.value;
+                                                                            if (value !== String(item.nopol || '')) saveSpjCardField(item, 'nopol', value);
                                                                         }}
                                                                         className="w-full p-2 bg-slate-950 border border-slate-700 rounded-lg text-amber-300 font-mono font-bold uppercase text-xs focus:ring-1 focus:ring-amber-400"
                                                                         placeholder="Contoh: AD 1060 XA"
