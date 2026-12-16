@@ -14,6 +14,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # Compile JSX sources independently so syntax errors fail before review.
       - name: Compile every inline Babel/JSX script
         run: |
           npx --yes esbuild@0.25.0 --version
