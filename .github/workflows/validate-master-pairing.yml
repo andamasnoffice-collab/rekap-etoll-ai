@@ -87,6 +87,14 @@ jobs:
                   and "Node legacy /transactions tidak diizinkan" in html
                   and "validateFirebaseObjectSchema(await response.json())" in html,
 
+              "backup validates nested monthly deposit OBJECT records":
+                  "['transactionsByMonth', 'monthlyDeposits', 'monthlyDepositHistory', 'kasbonMonthlyBalances'].forEach(path => {" in html,
+
+              "legacy scalar monthly deposit reader is removed":
+                  "readNode('monthlyDeposits')" not in html
+                  and "monthlyDepositsCurrentMonth" not in html
+                  and "monthlyDeposits[" not in html,
+
               "deposit history is serialized as OBJECT keyed by ID":
                   "const serializeDepositHistoryAsObject = rows =>" in html
                   and "result[id] = { ...entry, id }" in html,
