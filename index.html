@@ -580,6 +580,39 @@ function normalizeCardsCollection(data) {
 
 
 function MasterDataTab({ isAdminMode, cards, setCards, transactions, setTransactions, setMonthlyDeposits, firebaseProjectId, fetchCloudData, showToastNotification, handleAddCard, deletedCardNumbers, setDeletedCardNumbers, pushToCloud }) {
+            const [cardDrafts, setCardDrafts] = React.useState({});
+            const [cardSaveBusy, setCardSaveBusy] = React.useState(false);
+            const cardDraftDirty = Object.keys(cardDrafts).length > 0;
+            const stageCardField = (cardId, field, value) => setCardDrafts(prev => ({...prev, [String(cardId)]: {...(prev[String(cardId)] || {}), [field]: value}}));
+            const savePendingCardChanges = async () => {
+                if (!isAdminMode || !cardDraftDirty || cardSaveBusy) return false;
+                setCardSaveBusy(true);
+                try {
+                    const updatedCards = cards.map(card => ({...card, ...(cardDrafts[String(card.id)] || {})}));
+                    const plates = new Set();
+                    updatedCards.forEach(card => {
+                        const plate = String(card.nopol || '').trim().toUpperCase().replace(/\\s+/g, ' ');
+                        if (plate && plates.has(plate)) throw new Error('Nopol '+plate+' digunakan pada lebih dari satu kartu.');
+                        if (plate) plates.add(plate);
+                    });
+                    if (await pushToCloud('cards', updatedCards) !== true) throw new Error('Firebase tidak mengonfirmasi penyimpanan.');
+                    const url = 'https://'+firebaseProjectId.trim()+'-default-rtdb.asia-southeast1.firebasedatabase.app/cards.json';
+                    const response = await fetch(url, {cache:'no-store'});
+                    if (!response.ok) throw new Error('Verifikasi Firebase HTTP '+response.status);
+                    const verified = normalizeCardsCollection((await response.json()) || {});
+                    const signature = list => JSON.stringify(list.map(c => ({id:String(c.id),number:String(c.number||'').replace(/\\D/g,''),label:String(c.label||''),nopol:String(c.nopol||'').trim().toUpperCase().replace(/\\s+/g,' ')})).sort((a,b)=>a.id.localeCompare(b.id)));
+                    if (signature(verified) !== signature(updatedCards)) throw new Error('Data Firebase berbeda dari data yang dikirim.');
+                    setCards(verified);
+                    safeStorageSet('etoll_cards', JSON.stringify(verified));
+                    setCardDrafts({});
+                    showToastNotification('Pasangan kartu berhasil disimpan dan diverifikasi di Firebase.', 'success');
+                    return true;
+                } catch (error) {
+                    console.error('[Pairing] Simpan gagal:', error);
+                    showToastNotification('Gagal menyimpan: '+(error.message || error)+'. Draft tetap tersedia.', 'error');
+                    return false;
+                } finally { setCardSaveBusy(false); }
+            };
             const [securityModal, setSecurityModal] = React.useState(null);
             const [passwordInput, setPasswordInput] = React.useState('');
             const [passError, setPassError] = React.useState('');
@@ -841,35 +874,16 @@ function MasterDataTab({ isAdminMode, cards, setCards, transactions, setTransact
                 });
             };
 
-            const saveCardAssignment = async (cardId, field, value) => {
-                if (!isAdminMode) { showToastNotification('Login Firebase Admin diperlukan untuk mengubah pasangan kartu.', 'error'); return false; }
-                if (!['label', 'nopol'].includes(field)) return false;
-                try {
-                    // cards sudah dimuat dan dinormalisasi dari Firebase. Simpan hanya node kartu
-                    // yang dipilih agar tidak memerlukan pembacaan ulang seluruh /cards.
-                    const currentCard = cards.find(card => String(card?.id) === String(cardId));
-                    if (!currentCard) throw new Error('Kartu tidak ditemukan pada data aplikasi. Muat ulang data Firebase lalu coba lagi.');
-                    const normalizedValue = field === 'nopol' ? normalizePlate(value) : String(value || '').trim();
-                    if (field === 'nopol' && normalizedValue) {
-                        const duplicate = cards.some(card =>
-                            String(card.id) !== String(cardId) &&
-                            normalizePlate(card.nopol) === normalizedValue
-                        );
-                        if (duplicate) throw new Error(`Nopol ${normalizedValue} sudah digunakan pada kartu lain.`);
-                    }
-                    const updatedCard = { ...currentCard, [field]: normalizedValue };
-                    const saved = await pushToCloud(`cards/${updatedCard.id}`, updatedCard);
-                    if (saved !== true) throw new Error('Firebase belum mengonfirmasi penyimpanan.');
-                    const updated = cards.map(card => String(card.id) === String(cardId) ? updatedCard : card);
-                    setCards(updated);
-                    safeStorageSet('etoll_cards', JSON.stringify(updated));
-                    showToastNotification('Pasangan driver/kendaraan berhasil disimpan ke Firebase.', 'success');
-                    return true;
-                } catch (err) {
-                    console.error('[Pairing] Gagal menyimpan pasangan:', err);
-                    showToastNotification(`Perubahan pasangan dibatalkan: ${err.message || err}`, 'error');
-                    return false;
+            const saveCardAssignment = (cardId, field, value) => {
+                if (!isAdminMode || !['label', 'nopol'].includes(field)) return false;
+                const normalized = field === 'nopol' ? normalizePlate(value) : String(value || '').trim();
+                const effective = cards.map(card => ({...card, ...(cardDrafts[String(card.id)] || {})}));
+                if (field === 'nopol' && normalized && effective.some(card => String(card.id) !== String(cardId) && normalizePlate(card.nopol) === normalized)) {
+                    showToastNotification('Nopol '+normalized+' sudah digunakan pada kartu lain.', 'error'); return false;
                 }
+                if (!cards.some(card => String(card.id) === String(cardId))) { showToastNotification('Kartu tidak ditemukan pada data aplikasi.', 'error'); return false; }
+                stageCardField(cardId, field, normalized);
+                return true;
             };
 
             return (
@@ -899,9 +913,9 @@ function MasterDataTab({ isAdminMode, cards, setCards, transactions, setTransact
                             <div className="flex flex-wrap items-center justify-between gap-2">
                                 <div>
                                     <h4 className="text-sm font-extrabold text-indigo-300"><i className="fa-solid fa-people-arrows-left-right mr-2"></i>Pengaturan Pasangan Driver – Kendaraan – Kartu</h4>
-                                    <p className="text-[11px] text-slate-400 mt-1">Pilih nama driver dan kendaraan langsung dari dropdown. Perubahan otomatis disimpan ke Firebase.</p>
+                                    <p className="text-[11px] text-slate-400 mt-1">Pilih pasangan terlebih dahulu, lalu tekan Simpan ke Firebase.</p>
                                 </div>
-                                <span className="text-[10px] px-2 py-1 rounded-lg bg-slate-800 text-slate-300">{cards.length} kartu</span>
+                                <div className="flex items-center gap-2"><span className="text-[10px] px-2 py-1 rounded-lg bg-slate-800 text-slate-300">{cards.length} kartu</span><button type="button" onClick={savePendingCardChanges} disabled={!cardDraftDirty || cardSaveBusy || !isAdminMode} className="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-xs font-extrabold">{cardSaveBusy ? "Menyimpan…" : "Simpan ke Firebase"}</button></div>
                             </div>
                             <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
                                 <form onSubmit={addMasterDriver} className="p-3 rounded-xl bg-slate-900/80 border border-slate-700 space-y-2">
@@ -937,8 +951,8 @@ function MasterDataTab({ isAdminMode, cards, setCards, transactions, setTransact
                                                 const vehicleCount = cards.filter(c => String(c.nopol || '').trim().toUpperCase() === String(card.nopol || '').trim().toUpperCase()).length;
                                                 return <tr key={`assign-${card.id}`} className="border-b border-slate-800/70">
                                                     <td className="p-2"><div className="font-mono font-bold text-white">…{String(card.number || '').replace(/\D/g,'').slice(-4)}</div><div className="text-[9px] text-slate-500">{card.bank || 'e-Toll'}</div></td>
-                                                    <td className="p-2"><select aria-label={`Driver kartu ${card.number}`} value={card.label || ''} onChange={e => saveCardAssignment(card.id, 'label', e.target.value)} className="w-full min-w-[180px] p-2 rounded-lg bg-slate-900 border border-slate-700 text-white"><option value="">-- Pilih driver --</option>{card.label && !uniqueDriverNames.includes(card.label) && <option value={card.label}>{card.label} (belum di master)</option>}{uniqueDriverNames.map(name => <option key={name} value={name}>{name}</option>)}</select></td>
-                                                    <td className="p-2"><select aria-label={`Kendaraan kartu ${card.number}`} value={card.nopol || ''} onChange={e => saveCardAssignment(card.id, 'nopol', e.target.value)} className="w-full min-w-[140px] p-2 rounded-lg bg-slate-900 border border-slate-700 text-amber-200"><option value="">-- Pilih kendaraan --</option>{card.nopol && !uniqueVehicles.includes(normalizePlate(card.nopol)) && <option value={card.nopol}>{card.nopol} (belum di master)</option>}{availableVehiclesForCard(card).map(nopol => <option key={nopol} value={nopol}>{nopol}</option>)}</select></td>
+                                                    <td className="p-2"><select aria-label={`Driver kartu ${card.number}`} value={(cardDrafts[String(card.id)]?.label ?? card.label) || ''} onChange={e => saveCardAssignment(card.id, 'label', e.target.value)} className="w-full min-w-[180px] p-2 rounded-lg bg-slate-900 border border-slate-700 text-white"><option value="">-- Pilih driver --</option>{card.label && !uniqueDriverNames.includes(card.label) && <option value={card.label}>{card.label} (belum di master)</option>}{uniqueDriverNames.map(name => <option key={name} value={name}>{name}</option>)}</select></td>
+                                                    <td className="p-2"><select aria-label={`Kendaraan kartu ${card.number}`} value={(cardDrafts[String(card.id)]?.nopol ?? card.nopol) || ''} onChange={e => saveCardAssignment(card.id, 'nopol', e.target.value)} className="w-full min-w-[140px] p-2 rounded-lg bg-slate-900 border border-slate-700 text-amber-200"><option value="">-- Pilih kendaraan --</option>{card.nopol && !uniqueVehicles.includes(normalizePlate(card.nopol)) && <option value={card.nopol}>{card.nopol} (belum di master)</option>}{availableVehiclesForCard(card).map(nopol => <option key={nopol} value={nopol}>{nopol}</option>)}</select></td>
                                                     <td className="p-2">{count > 1 ? <span className="text-amber-300 font-bold">⚠ {count} kartu untuk driver</span> : <span className="text-emerald-300">1 kartu</span>}{vehicleCount > 1 && <div className="text-sky-300 mt-1">{vehicleCount} kartu pada kendaraan</div>}</td>
                                                 </tr>;
                                             })}</tbody>
