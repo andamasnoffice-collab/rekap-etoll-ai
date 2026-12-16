@@ -2505,10 +2505,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
             const [geminiApiKey, setGeminiApiKey] = React.useState(() => safeStorageGet('etoll_gemini_key') || '');
             const [gdriveWebhookUrl, setGdriveWebhookUrl] = React.useState(() => safeStorageGet('etoll_gdrive_webhook') || '');
 
-            // Saldo deposit resmi hanya berasal dari Firebase.
-            const [monthlyDeposits, setMonthlyDeposits] = React.useState({});
-            // Riwayat setoran disimpan terpisah dari nominal saldo bulanan agar kompatibel
-            // dengan data monthlyDeposits lama yang sudah ada di Firebase.
+            // Riwayat setoran resmi dibaca dari OBJECT monthlyDepositHistory/{YYYY-MM}.
             const [monthlyDepositHistory, setMonthlyDepositHistory] = React.useState({});
             const [kasbonLedgerStatus, setKasbonLedgerStatus] = React.useState('loading');
             const [kasbonOpeningBalance, setKasbonOpeningBalance] = React.useState(0);
@@ -2922,7 +2919,6 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                     const message = e?.message || 'Gagal membaca Firebase';
                     setTransactions([]);
                     setCards([]);
-                    setMonthlyDeposits({});
                     setMonthlyDepositHistory({});
                     setKasbonOpeningBalance(0);
                     setKasbonLedgerStatus('error');
@@ -3106,7 +3102,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                     if (Object.prototype.hasOwnProperty.call(data, path)) assertObject(data[path], path);
                 });
                 if (Object.prototype.hasOwnProperty.call(data, 'transactions')) throw new Error('Node legacy /transactions tidak diizinkan. Gunakan transactionsByMonth berbentuk OBJECT.');
-                ['transactionsByMonth', 'monthlyDepositHistory', 'kasbonMonthlyBalances'].forEach(path => {
+                ['transactionsByMonth', 'monthlyDeposits', 'monthlyDepositHistory', 'kasbonMonthlyBalances'].forEach(path => {
                     const months = data[path];
                     if (!months) return;
                     Object.entries(months).forEach(([month, node]) => {
@@ -3368,7 +3364,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                 Object.keys(monthlyDepositHistory || {}).forEach(m => setM.add(m));
                 cloudMonthKeys.forEach(m => setM.add(m));
                 return Array.from(setM).sort().reverse();
-            }, [transactions, monthlyDeposits, monthlyDepositHistory, cloudMonthKeys]);
+            }, [transactions, monthlyDepositHistory, cloudMonthKeys]);
 
             // Perbaikan Bug 5: Pisahkan transaksi per bulan (untuk Dashboard & SPJ) dari pencarian spesifik tabel
             const monthlyTransactions = React.useMemo(() => {
