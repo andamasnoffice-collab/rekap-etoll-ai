@@ -2708,7 +2708,7 @@
                 rows.filter(Boolean).forEach((entry, index) => {
                     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) throw new Error(`Data deposit indeks ${index} tidak valid.`);
                     const id = String(entry.id || '').trim();
-                    if (!id || /[.#$\\[\\]\\/]/.test(id)) throw new Error(`ID deposit indeks ${index} tidak valid; penyimpanan OBJECT dibatalkan.`);
+                    if (!id || /[.#$[\]\/]/.test(id)) throw new Error(`ID deposit indeks ${index} tidak valid; penyimpanan OBJECT dibatalkan.`);
                     if (Object.prototype.hasOwnProperty.call(result, id)) throw new Error(`ID deposit duplikat: ${id}`);
                     result[id] = { ...entry, id };
                 });
@@ -2735,7 +2735,7 @@
                     const url = `https://${targetPid}-default-rtdb.asia-southeast1.firebasedatabase.app/${safePath}.json`;
                     let payload = data;
                     if (safePath === 'cards') payload = serializeCardsAsObject(data);
-                    else if (/^monthlyDepositHistory\\/[^/]+$/.test(safePath)) payload = serializeDepositHistoryAsObject(data);
+                    else if (/^monthlyDepositHistory\/[^/]+$/.test(safePath)) payload = serializeDepositHistoryAsObject(data);
                     if (payload !== null && payload !== undefined && (typeof payload !== 'object' || Array.isArray(payload))) {
                         throw new Error(`Penulisan ${safePath} ditolak: semua node Firebase wajib OBJECT.`);
                     }
