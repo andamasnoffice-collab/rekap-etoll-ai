@@ -1654,14 +1654,13 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
             // Bangun map transaksi untuk bulan yang dipilih
             const monthlyTxs = transactions.filter(t => selectedMonth === 'ALL' || (t.date && t.date.startsWith(selectedMonth)));
 
-            // Gabungkan master kartu dan kartu dari transaksi agar tidak ada data yang terlewat
+            // SPJ hanya memakai kartu master yang tersimpan di Firebase.
             const knownCardsMap = {};
             cards.forEach(c => {
                 const clean = (c.number || '').replace(/\D/g, '');
                 if (clean) knownCardsMap[clean] = { ...c };
             });
-
-
+            const displayList = Object.values(knownCardsMap)
                 .map((c, originalIdx) => {
                     const formattedNum = formatCardNumber(c.number);
                     const cleanNum = formattedNum.replace(/\D/g, '');
@@ -2759,25 +2758,6 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                 return false;
             };
 
-            const serializeCardsAsObject = (rows) => {
-                if (!Array.isArray(rows)) throw new Error('Data kartu internal harus berupa daftar yang valid.');
-                // State UI memang berupa ARRAY; hanya payload Firebase yang wajib OBJECT.
-                // Validasi setiap baris dengan membentuk OBJECT keyed by ID sebelum disimpan.
-                const result = {};
-                rows.filter(card => card !== null && card !== undefined).forEach((card, index) => {
-                    if (!card || typeof card !== 'object' || Array.isArray(card)) {
-                        throw new Error(`Kartu internal indeks ${index} tidak valid.`);
-                    }
-                    const id = String(card.id || '').trim();
-                    if (!id || ['.', '#', '$', '[', ']', '/'].some(char => id.includes(char))) throw new Error(`ID kartu indeks ${index} tidak valid.`);
-                    if (Object.prototype.hasOwnProperty.call(result, id)) throw new Error(`ID kartu duplikat: ${id}`);
-                    const normalizedCard = { ...card, id };
-                    result[normalizedCard.id] = normalizedCard;
-                });
-                normalizeCardsCollection(result);
-                return result;
-            };
-
             // Riwayat deposit per bulan juga selalu disimpan sebagai OBJECT keyed by ID.
             const serializeDepositHistoryAsObject = rows => {
                 if (!Array.isArray(rows)) throw new Error('Riwayat deposit internal harus berupa daftar yang valid.');
@@ -2931,6 +2911,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                         const path = optionalNodes[index][0];
                         if (result.status !== 'fulfilled') {
                             console.warn('[Firebase] Node pendukung gagal dibaca:', path, result.reason);
+                            if (path === 'cards') setCards([]);
                             return;
                         }
                         const data = result.value;
@@ -2975,7 +2956,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                     console.error('[Firebase] Pembacaan transaksi gagal:', message);
                     return false;
                 }
-            }, [firebaseProjectId, selectedMonth, cloudMonthKeys, authUser]);
+            }, [firebaseProjectId, selectedMonth, authUser]);
             // Temukan daftar bulan yang benar-benar tersedia di Firebase tanpa mengunduh isi transaksi.
             // shallow=true hanya mengambil nama node bulan, bukan seluruh record.
             // Saldo berjalan: hanya baca snapshot bulan sebelumnya, bukan seluruh transaksi historis.
@@ -3008,6 +2989,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                         console.info('[Kasbon] Saldo awal dimuat dari snapshot:', previousMonth, snapshot.closingBalance);
                     } catch (error) {
                         if (!active) return;
+                        setKasbonOpeningBalance(0);
                         setKasbonLedgerStatus('error');
                         console.error('[Kasbon] Gagal membaca saldo berjalan:', error);
                     }
@@ -4727,12 +4709,6 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                                          <button onClick={initializeKasbonRunningBalances} disabled={kasbonBackfillBusy || backupBusy} className="px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white text-sm font-bold">{kasbonBackfillBusy ? 'Membangun saldo…' : 'Inisialisasi / Hitung Ulang Saldo Berjalan'}</button>
                                          {kasbonBackfillProgress && <p className="text-xs text-slate-300">{kasbonBackfillProgress}</p>}
                                      </div>
-                                     <div className="mt-4 flex flex-wrap gap-3">
-                                        <button onClick={inspectMigration} disabled={backupBusy || migrationBusy} className="px-4 py-3 rounded-xl bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white text-sm font-bold">Periksa ARRAY</button>
-                                        <button onClick={runMigration} disabled={backupBusy || migrationBusy || !migrationPreview} className="px-4 py-3 rounded-xl bg-sky-700 hover:bg-sky-600 disabled:opacity-50 text-white text-sm font-bold">{migrationBusy ? 'Migrasi…' : 'Migrasikan ke OBJECT'}</button>
-                                    </div>
-                                    {migrationProgress && <p className="text-xs text-slate-300 mt-2">{migrationProgress}</p>}
-                                    {migrationReport && <p className="text-xs text-slate-400 mt-1">Node terdeteksi/diproses: {migrationReport.sourceCount || 0}</p>}
                                     <div className="mt-4 flex flex-wrap gap-3">
                                         <button onClick={handleDownloadBackup} disabled={backupBusy} className="px-4 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-sm font-bold"><i className="fa-solid fa-download mr-2"></i>{backupBusy ? 'Memproses…' : 'Download Backup JSON'}</button>
                                     </div>
