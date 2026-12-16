@@ -2879,8 +2879,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                     // Node pendukung tidak boleh menggagalkan tampilan transaksi utama.
                     const optionalNodes = [
                         ['spjProfile', 'spjProfile'],
-                        ['cards', 'cards'],
-                        [`monthlyDeposits/${requestedMonth === 'ALL' ? currentMonth : requestedMonth}`, 'monthlyDepositsCurrentMonth']
+                        ['cards', 'cards']
                     ];
                     const optionalResults = await Promise.allSettled(optionalNodes.map(([path]) => readJson(path)));
                     optionalResults.forEach((result, index) => {
@@ -2897,7 +2896,6 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                             setCards(cloudCards);
 
                         }
-                        if (path === 'monthlyDepositsCurrentMonth') setMonthlyDeposits(prev => ({ ...prev, [requestedMonth === 'ALL' ? currentMonth : requestedMonth]: Number(data) || 0 }));
                     });
 
                     const historyMonths = [requestedMonth === 'ALL' ? currentMonth : requestedMonth];
@@ -3142,14 +3140,13 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                         if (!response.ok) throw new Error(`Gagal membaca ${path}: HTTP ${response.status}`);
                         return response.json();
                     };
-                    const [txKeys, historyKeys, deposits] = await Promise.all([
+                    const [txKeys, historyKeys] = await Promise.all([
                         readNode('transactionsByMonth?shallow=true'),
-                        readNode('monthlyDepositHistory?shallow=true'),
-                        readNode('monthlyDeposits')
+                        readNode('monthlyDepositHistory?shallow=true')
                     ]);
                     const validObject = value => value === null || (typeof value === 'object' && !Array.isArray(value));
-                    if (!validObject(txKeys) || !validObject(historyKeys) || !validObject(deposits)) throw new Error('Node sumber saldo harus OBJECT Firebase.');
-                    const found = [...new Set([...Object.keys(txKeys || {}), ...Object.keys(historyKeys || {}), ...Object.keys(deposits || {})])]
+                    if (!validObject(txKeys) || !validObject(historyKeys)) throw new Error('Node sumber saldo harus OBJECT Firebase.');
+                    const found = [...new Set([...Object.keys(txKeys || {}), ...Object.keys(historyKeys || {})])]
                         .filter(month => /^\d{4}-\d{2}$/.test(month)).sort();
                     const now = new Date();
                     const thisMonth = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
@@ -3172,7 +3169,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                         if (!validObject(txData) || !validObject(historyData)) throw new Error(`Data ${month} bukan OBJECT; proses dihentikan.`);
                         const txList = Object.values(txData || {}).filter(tx => tx && typeof tx === 'object' && !Array.isArray(tx) && String(tx.date || '').slice(0,7) === month);
                         const history = Object.values(historyData || {}).filter(item => item && typeof item === 'object' && !Array.isArray(item));
-                        const depositTotal = history.length ? history.reduce((sum,item) => sum + (Number(item.amount) || 0),0) : (Number(deposits?.[month]) || 0);
+                        const depositTotal = history.reduce((sum,item) => sum + (Number(item.amount) || 0),0);
                         const spendingTotal = txList.reduce((sum,tx) => sum + (Number(tx.amount) || 0),0);
                         const openingBalance = closingBalance;
                         closingBalance = openingBalance + depositTotal - spendingTotal;
@@ -3368,7 +3365,6 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                 transactions.forEach(t => {
                     if (t.date && t.date.length >= 7) setM.add(t.date.substring(0, 7));
                 });
-                Object.keys(monthlyDeposits || {}).forEach(m => setM.add(m));
                 Object.keys(monthlyDepositHistory || {}).forEach(m => setM.add(m));
                 cloudMonthKeys.forEach(m => setM.add(m));
                 return Array.from(setM).sort().reverse();
@@ -3524,12 +3520,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
             };
 
             const kasbonCalculationMonth = selectedMonth === 'ALL' ? currentYearMonth : selectedMonth;
-            const getMonthDeposit = month => {
-                const entries = monthlyDepositHistory[month] || [];
-                return entries.length
-                    ? entries.reduce((sum, item) => sum + (Number(item.amount) || 0), 0)
-                    : (Number(monthlyDeposits[month]) || 0);
-            };
+            const getMonthDeposit = month => (monthlyDepositHistory[month] || []).reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
             const carriedDepositBalance = kasbonOpeningBalance;
             const activeDeposit = getMonthDeposit(kasbonCalculationMonth);
             const openingDepositBalance = kasbonOpeningBalance;
@@ -4333,7 +4324,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                                             <span className="text-xs font-bold text-slate-400">Rp</span>
                                             <input 
                                                 type="number" 
-                                                value={monthlyDeposits[selectedMonth === 'ALL' ? currentYearMonth : selectedMonth] ?? 0}
+                                                value={(monthlyDepositHistory[selectedMonth === 'ALL' ? currentYearMonth : selectedMonth] || []).reduce((sum, item) => sum + (Number(item.amount) || 0), 0)}
                                                 readOnly
                                                 className="p-2 bg-slate-950 border border-slate-700 rounded-xl text-white font-mono font-bold text-sm w-44"
                                             />
@@ -4897,7 +4888,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                                         <p className="text-[10px] font-black uppercase tracking-wider text-purple-300">Riwayat Pengisian {depositModalMonth}</p>
                                         <div className="flex justify-between items-center rounded-lg bg-purple-500/10 px-2.5 py-2">
                                             <span className="text-[10px] text-slate-300">Total pengisian bulan ini</span>
-                                            <strong className="text-sm text-emerald-300 font-mono">{formatRupiah((monthlyDepositHistory[depositModalMonth] || []).reduce((sum, item) => sum + (Number(item.amount) || 0), 0) + ((monthlyDepositHistory[depositModalMonth] || []).length ? 0 : (Number(monthlyDeposits[depositModalMonth]) || 0)))}</strong>
+                                            <strong className="text-sm text-emerald-300 font-mono">{formatRupiah((monthlyDepositHistory[depositModalMonth] || []).reduce((sum, item) => sum + (Number(item.amount) || 0), 0))}</strong>
                                         </div>
                                         {(monthlyDepositHistory[depositModalMonth] || []).length === 0 ? <p className="text-[11px] text-slate-500">Belum ada riwayat pengisian pada bulan ini.</p> : <div className="max-h-52 overflow-y-auto space-y-2">{[...(monthlyDepositHistory[depositModalMonth] || [])].sort((a,b) => String(b.date).localeCompare(String(a.date))).map(item => <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2 text-[11px]"><div className="min-w-0"><p className="font-bold text-white">{formatDateIndo(item.date)}{String(item.id || '').startsWith('opening_') ? ' · Saldo awal' : ''}</p><p className="text-emerald-300 font-mono">{formatRupiah(item.amount)}</p>{item.proofName && <p className="text-[9px] text-slate-500 truncate">{item.proofName}</p>}</div><div className="flex items-center gap-2">{item.proofData ? <a href={item.proofData} target="_blank" rel="noreferrer" className="text-blue-300 underline">Lihat JPG</a> : <span className="text-slate-500">Tanpa bukti</span>}{!String(item.id || '').startsWith('opening_') && <><button type="button" onClick={() => startEditDeposit(depositModalMonth, item)} className="px-2 py-1 rounded-md bg-amber-500/15 text-amber-300 hover:bg-amber-500/30 font-bold"><i className="fa-solid fa-pen"></i> Edit</button><button type="button" onClick={() => deleteDepositEntry(depositModalMonth, item)} className="px-2 py-1 rounded-md bg-rose-500/15 text-rose-300 hover:bg-rose-500/30 font-bold"><i className="fa-solid fa-trash"></i> Hapus</button></>}</div></div>)}</div>}
                                     </div>
