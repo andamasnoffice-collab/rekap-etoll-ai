@@ -102,8 +102,13 @@ jobs:
                   "kasbonMonthlyBalances/${previousMonth}" in html
                   and "loadCompleteKasbonLedger" not in html,
 
-              "kasbon normal runtime reads active month's deposit":
-                  "monthlyDeposits/${requestedMonth === 'ALL' ? currentMonth : requestedMonth}" in html,
+              "kasbon normal runtime reads active month's deposit history as OBJECT":
+                  "readJson(`monthlyDepositHistory/${month}`)" in html
+                  and "const getMonthDeposit = month => (monthlyDepositHistory[month] || []).reduce" in html,
+
+              "manual deposit month selector authenticates Firebase history reads":
+                  "monthlyDepositHistory/${m}.json`);" in html
+                  and "url.searchParams.set('auth', token);" in html,
 
               "kasbon snapshot stores opening, deposit, spending and closing balances":
                   all(x in html for x in ["openingBalance:", "depositTotal:", "spendingTotal:", "closingBalance:"]),
