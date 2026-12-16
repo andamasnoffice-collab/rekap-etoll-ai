@@ -618,7 +618,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                     const updatedCards = [...latestById.values()];
                     const plates = new Map();
                     updatedCards.forEach(card => {
-                        const plate = String(card.nopol || '').trim().toUpperCase().replace(/\\s+/g, ' ');
+                        const plate = String(card.nopol || '').trim().toUpperCase().replace(/\s+/g, ' ');
                         if (plate && plates.has(plate)) throw new Error('Nopol ' + plate + ' digunakan pada lebih dari satu kartu.');
                         if (plate) plates.set(plate, card.id);
                     });
@@ -731,8 +731,8 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                 e.preventDefault();
                 if (!isAdminMode || manualCardSaving) { if (!isAdminMode) showToastNotification('Login Admin diperlukan untuk menambah kartu.', 'error'); return; }
                 const label = String(newCardData.label || '').trim();
-                const nopol = String(newCardData.nopol || '').trim().toUpperCase().replace(/\\s+/g, ' ');
-                const number = String(newCardData.number || '').replace(/\\D/g, '');
+                const nopol = String(newCardData.nopol || '').trim().toUpperCase().replace(/\s+/g, ' ');
+                const number = String(newCardData.number || '').replace(/\D/g, '');
                 if (!label) { showToastNotification('Nama driver wajib diisi.', 'error'); return; }
                 if (!nopol) { showToastNotification('Nomor polisi wajib diisi.', 'error'); return; }
                 if (number.length !== 16) { showToastNotification('Nomor e-Toll harus tepat 16 digit.', 'error'); return; }
@@ -740,7 +740,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                 try {
                     const latestObject = await readMasterFirebaseObject('cards');
                     const latestCards = normalizeCardsCollection(latestObject);
-                    if (latestCards.some(card => String(card.number || '').replace(/\\D/g, '') === number)) throw new Error('Nomor kartu tersebut sudah terdaftar.');
+                    if (latestCards.some(card => String(card.number || '').replace(/\D/g, '') === number)) throw new Error('Nomor kartu tersebut sudah terdaftar.');
                     if (latestCards.some(card => normalizePlate(card.nopol) === normalizePlate(nopol))) throw new Error('Nopol tersebut sudah dipasangkan ke kartu lain.');
                     const detected = detectBankFromCardNumber(number, label);
                     const id = 'card-' + number.slice(-4) + '-' + Date.now();
@@ -1052,8 +1052,8 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                                     </div>
                                 </div>
                                 <div className="flex justify-end pt-1">
-                                    <button type="submit" className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs px-4 py-2 rounded-xl transition">
-                                        Simpan Kartu
+                                    <button type="submit" disabled={manualCardSaving || !isAdminMode} className="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold text-xs px-4 py-2 rounded-xl transition">
+                                        {manualCardSaving ? "Menyimpan…" : "Simpan Kartu"}
                                     </button>
                                 </div>
                             </form>
