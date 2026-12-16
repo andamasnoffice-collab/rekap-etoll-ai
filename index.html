@@ -4832,8 +4832,12 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                                                 setDepositModalDate(getLocalDateString().slice(0,7) === m ? getLocalDateString() : `${m}-01`);
                                                 if (firebaseProjectId) {
                                                     try {
-                                                        const url = `https://${firebaseProjectId.trim()}-default-rtdb.asia-southeast1.firebasedatabase.app/monthlyDepositHistory/${m}.json`;
-                                                        const response = await fetch(url, { cache: 'no-store' });
+                                                        if (!authUser || typeof authUser.getIdToken !== 'function') throw new Error('Sesi Firebase belum tersedia. Silakan login ulang.');
+                                                        const token = await authUser.getIdToken();
+                                                        if (!token) throw new Error('Token Firebase tidak tersedia. Silakan login ulang.');
+                                                        const url = new URL(`https://${firebaseProjectId.trim()}-default-rtdb.asia-southeast1.firebasedatabase.app/monthlyDepositHistory/${m}.json`);
+                                                        url.searchParams.set('auth', token);
+                                                        const response = await fetch(url.toString(), { cache: 'no-store', headers: { 'Accept': 'application/json' } });
                                                         if (!response.ok) throw new Error(`HTTP ${response.status}`);
                                                         const data = await response.json();
                                                         if (data !== null && (typeof data !== 'object' || Array.isArray(data))) throw new Error(`monthlyDepositHistory/${m} wajib OBJECT Firebase.`);
