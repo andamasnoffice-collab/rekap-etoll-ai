@@ -90,8 +90,10 @@
         const user = window.rekaptollAuth.currentUser || readyUser;
         if (!user) return new Response(JSON.stringify({ error: 'AUTH_REQUIRED' }), { status: 401, headers: { 'Content-Type': 'application/json' } });
         const token = await user.getIdToken();
+        // Firebase ID token untuk RTDB REST memang memakai parameter auth sesuai dokumentasi resmi.
+        // Jangan memakai Authorization: Bearer untuk Firebase ID token; header itu untuk OAuth2 access token.
+        parsed.searchParams.set('auth', token);
         const headers = new Headers(init.headers || (input instanceof Request ? input.headers : undefined));
-        headers.set('Authorization', `Bearer ${token}`);
         headers.set('Accept', 'application/json');
         return rekaptollNativeFetch(parsed.toString(), { ...init, headers });
       };
