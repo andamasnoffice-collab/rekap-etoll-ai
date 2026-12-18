@@ -2745,7 +2745,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                 setDepositModalMonth(month);
                 setDepositModalValue(String(item.amount || 0));
                 setDepositModalDate(item.date || `${month}-01`);
-                setDepositProofData(item.proofData || '');
+                setDepositProofData(item.proofUrl || (typeof item.proofData === 'string' && /^https?:\\/\\//i.test(item.proofData) ? item.proofData : ''));
                 setDepositProofName(item.proofName || '');
                 setEditingDepositId(item.id);
             };
@@ -2768,8 +2768,11 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) throw new Error(`Data deposit indeks ${index} tidak valid.`);
                     const id = String(entry.id || '').trim();
                     if (!id || ['.', '#', '$', '[', ']', '/'].some(char => id.includes(char))) throw new Error(`ID deposit indeks ${index} tidak valid; penyimpanan OBJECT dibatalkan.`);
+                    if (typeof entry.proofData === 'string' && /^data:image\\//i.test(entry.proofData)) throw new Error('Base64 gambar tidak boleh disimpan ke Firebase. Gunakan URL Google Drive.');
                     if (Object.prototype.hasOwnProperty.call(result, id)) throw new Error(`ID deposit duplikat: ${id}`);
-                    result[id] = { ...entry, id };
+                    const safeEntry = { ...entry, id };
+                    if (typeof safeEntry.proofData === 'string' && /^https?:\\/\\//i.test(safeEntry.proofData)) { safeEntry.proofUrl = safeEntry.proofData; delete safeEntry.proofData; }
+                    result[id] = safeEntry;
                 });
                 return result;
             };
@@ -4947,23 +4950,10 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                                         <input type="date" value={depositModalDate} onChange={e => setDepositModalDate(e.target.value)} className="w-full p-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white" />
                                     </div>
                                     <div>
-                                        <label className="block text-[11px] font-bold text-slate-300 mb-1">Bukti Pengisian (JPG/JPEG):</label>
-                                        <input type="file" accept="image/jpeg,image/jpg" onChange={async e => {
-                                            const file = e.target.files?.[0];
-                                            if (!file) return;
-                                            if (!/^image\/(jpeg|jpg)$/i.test(file.type) && !/\.jpe?g$/i.test(file.name)) { showToastNotification('Bukti harus berupa JPG/JPEG.', 'error'); e.target.value = ''; return; }
-                                            if (file.size > 12 * 1024 * 1024) { showToastNotification('Ukuran JPG maksimal 12 MB.', 'error'); e.target.value = ''; return; }
-                                            try {
-                                                const reader = new FileReader();
-                                                reader.onload = async ev => {
-                                                    try { const compressed = await compressImageDataUrl(ev.target.result, 1100, 0.62); setDepositProofData(compressed); setDepositProofName(file.name); }
-                                                    catch (err) { showToastNotification(err.message || 'Gagal membaca bukti JPG.', 'error'); }
-                                                };
-                                                reader.readAsDataURL(file);
-                                            } catch (err) { showToastNotification('Gagal memproses bukti JPG.', 'error'); }
-                                        }} className="block w-full text-[11px] text-slate-300 file:mr-3 file:px-3 file:py-2 file:rounded-lg file:border-0 file:bg-purple-600 file:text-white" />
-                                        {depositProofData && <div className="mt-2 flex items-center gap-3 rounded-xl border border-emerald-700/50 bg-emerald-950/20 p-2"><img src={depositProofData} alt="Preview bukti deposit" className="w-16 h-16 object-cover rounded-lg" /><div className="min-w-0 flex-1"><p className="text-[10px] text-emerald-300 font-bold">Bukti siap disimpan</p><p className="text-[10px] text-slate-400 truncate">{depositProofName}</p></div><button type="button" onClick={() => { setDepositProofData(''); setDepositProofName(''); }} className="text-rose-300 text-xs">Hapus</button></div>}
-                                        <p className="text-[10px] text-slate-500 mt-1">Gambar dikompres otomatis agar ukuran penyimpanan lebih hemat.</p>
+                                        <label className="block text-[11px] font-bold text-slate-300 mb-1">URL Bukti Pengisian (Google Drive):</label>
+                                        <input type="url" value={depositProofData} onChange={e => setDepositProofData(e.target.value.trim())} placeholder="https://drive.google.com/file/d/..." className="w-full p-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white text-xs" />
+                                        <input type="text" value={depositProofName} onChange={e => setDepositProofName(e.target.value)} placeholder="Nama file (opsional)" className="mt-2 w-full p-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white text-xs" />
+                                        <p className="text-[10px] text-slate-500 mt-1">Gunakan tautan Google Drive saja. File gambar tidak diubah menjadi Base64 untuk disimpan di Realtime Database.</p>
                                     </div>
                                     <div className="rounded-xl border border-slate-700 bg-slate-950/70 p-3 space-y-2">
                                         <p className="text-[10px] font-black uppercase tracking-wider text-purple-300">Riwayat Pengisian {depositModalMonth}</p>
@@ -4971,7 +4961,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                                             <span className="text-[10px] text-slate-300">Total pengisian bulan ini</span>
                                             <strong className="text-sm text-emerald-300 font-mono">{formatRupiah((monthlyDepositHistory[depositModalMonth] || []).reduce((sum, item) => sum + (Number(item.amount) || 0), 0))}</strong>
                                         </div>
-                                        {(monthlyDepositHistory[depositModalMonth] || []).length === 0 ? <p className="text-[11px] text-slate-500">Belum ada riwayat pengisian pada bulan ini.</p> : <div className="max-h-52 overflow-y-auto space-y-2">{[...(monthlyDepositHistory[depositModalMonth] || [])].sort((a,b) => String(b.date).localeCompare(String(a.date))).map(item => <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2 text-[11px]"><div className="min-w-0"><p className="font-bold text-white">{formatDateIndo(item.date)}{String(item.id || '').startsWith('opening_') ? ' · Saldo awal' : ''}</p><p className="text-emerald-300 font-mono">{formatRupiah(item.amount)}</p>{item.proofName && <p className="text-[9px] text-slate-500 truncate">{item.proofName}</p>}</div><div className="flex items-center gap-2">{item.proofData ? <a href={item.proofData} target="_blank" rel="noreferrer" className="text-blue-300 underline">Lihat JPG</a> : <span className="text-slate-500">Tanpa bukti</span>}{!String(item.id || '').startsWith('opening_') && <><button type="button" onClick={() => startEditDeposit(depositModalMonth, item)} className="px-2 py-1 rounded-md bg-amber-500/15 text-amber-300 hover:bg-amber-500/30 font-bold"><i className="fa-solid fa-pen"></i> Edit</button><button type="button" onClick={() => deleteDepositEntry(depositModalMonth, item)} className="px-2 py-1 rounded-md bg-rose-500/15 text-rose-300 hover:bg-rose-500/30 font-bold"><i className="fa-solid fa-trash"></i> Hapus</button></>}</div></div>)}</div>}
+                                        {(monthlyDepositHistory[depositModalMonth] || []).length === 0 ? <p className="text-[11px] text-slate-500">Belum ada riwayat pengisian pada bulan ini.</p> : <div className="max-h-52 overflow-y-auto space-y-2">{[...(monthlyDepositHistory[depositModalMonth] || [])].sort((a,b) => String(b.date).localeCompare(String(a.date))).map(item => <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2 text-[11px]"><div className="min-w-0"><p className="font-bold text-white">{formatDateIndo(item.date)}{String(item.id || '').startsWith('opening_') ? ' · Saldo awal' : ''}</p><p className="text-emerald-300 font-mono">{formatRupiah(item.amount)}</p>{item.proofName && <p className="text-[9px] text-slate-500 truncate">{item.proofName}</p>}</div><div className="flex items-center gap-2">{item.proofUrl || (typeof item.proofData === 'string' && /^https?:\/\//i.test(item.proofData) ? item.proofData : '') ? <a href={item.proofUrl || item.proofData} target="_blank" rel="noreferrer" className="text-blue-300 underline">Lihat JPG</a> : <span className="text-slate-500">Tanpa tautan bukti</span>}{!String(item.id || '').startsWith('opening_') && <><button type="button" onClick={() => startEditDeposit(depositModalMonth, item)} className="px-2 py-1 rounded-md bg-amber-500/15 text-amber-300 hover:bg-amber-500/30 font-bold"><i className="fa-solid fa-pen"></i> Edit</button><button type="button" onClick={() => deleteDepositEntry(depositModalMonth, item)} className="px-2 py-1 rounded-md bg-rose-500/15 text-rose-300 hover:bg-rose-500/30 font-bold"><i className="fa-solid fa-trash"></i> Hapus</button></>}</div></div>)}</div>}
                                     </div>
 
                                     <div>
