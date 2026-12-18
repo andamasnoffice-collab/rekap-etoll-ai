@@ -44,6 +44,8 @@ Reader accounts can read:
 
 Reader accounts cannot write, and cannot read receipt history, SPJ profile, master driver/vehicle data, kasbon balances, or bot session data. Admin and trusted bot claims retain their node-specific access. Do not grant `reader` to bot/service accounts.
 
+**Data visibility note:** the UI masks card numbers, but Reader's Firebase read permission still returns the underlying transaction/card objects, including full card numbers, to that authenticated browser. Masking is a display safeguard, not field-level database redaction. Grant `reader` only to staff who are authorized to access the underlying records. True field-level masking requires a trusted backend to publish a separate sanitized read model; that bot/backend code is not in this repository.
+
 ## 2. Apply Realtime Database Rules
 
 1. Open Firebase Console → Realtime Database → Rules.
