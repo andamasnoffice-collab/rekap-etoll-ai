@@ -702,7 +702,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                             safeStorageSet('etoll_deleted_cards', JSON.stringify(newDeleted));
                         }
                         safeStorageSet('etoll_cards', JSON.stringify(verified));
-                        showToastNotification(`Kartu (${payload.number}) berhasil dihapus dan diverifikasi di Firebase.`, 'success');
+                        showToastNotification(`Kartu (${maskCardNumber(payload.number)}) berhasil dihapus dan diverifikasi di Firebase.`, 'success');
                     } catch (error) {
                         console.error('[Kartu] Hapus gagal:', error);
                         showToastNotification('Penghapusan kartu gagal: ' + (error.message || error), 'error');
@@ -2494,7 +2494,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                         {scannedCardNum && !unregisteredMode && (
                             <div className="p-4 bg-slate-950 rounded-2xl border border-purple-900/60 text-left space-y-2">
                                 <p className="text-[10px] font-bold text-purple-400 uppercase">Kartu NFC Terbaca:</p>
-                                <p className="text-base font-mono font-bold text-white">{scannedCardNum}</p>
+                                <p className="text-base font-mono font-bold text-white">{maskCardNumber(scannedCardNum)}</p>
                                 {matchedCard && (
                                     <p className="text-xs font-bold text-emerald-400">{matchedCard.label} ({matchedCard.nopol})</p>
                                 )}
