@@ -1,21 +1,21 @@
 {
   "rules": {
     "transactionsByMonth": {
-      ".read": "auth != null && (auth.token.admin === true || auth.token.bot === true)",
+      ".read": "auth != null && (auth.token.admin === true || auth.token.reader === true || auth.token.bot === true)",
       "$month": {
         ".write": "auth != null && (auth.token.admin === true || auth.token.bot === true)"
       }
     },
     "cards": {
-      ".read": "auth != null && (auth.token.admin === true || auth.token.bot === true)",
+      ".read": "auth != null && (auth.token.admin === true || auth.token.reader === true || auth.token.bot === true)",
       ".write": "auth != null && (auth.token.admin === true || auth.token.bot === true)"
     },
     "monthlyDeposits": {
-      ".read": "auth != null && (auth.token.admin === true || auth.token.bot === true)",
+      ".read": "auth != null && (auth.token.admin === true || auth.token.reader === true || auth.token.bot === true)",
       ".write": "auth != null && (auth.token.admin === true || auth.token.bot === true)"
     },
     "monthlyDepositHistory": {
-      ".read": "auth != null && (auth.token.admin === true || auth.token.bot === true)",
+      ".read": "auth != null && (auth.token.admin === true || auth.token.reader === true || auth.token.bot === true)",
       "$month": {
         ".write": "auth != null && (auth.token.admin === true || auth.token.bot === true)"
       }
@@ -47,7 +47,6 @@
     "kasbonMonthlyBalances": {
       ".read": "auth != null && auth.token.admin === true",
       ".write": "auth != null && auth.token.admin === true"
-    },
-    ".read": "auth != null && auth.token.admin === true"
+    }
   }
 }
