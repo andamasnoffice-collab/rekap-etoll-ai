@@ -3261,29 +3261,64 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                 if (!authUser || authUser.isAnonymous === true || !isAdminMode || authClaims.admin !== true) {
                     showToastNotification('Pemulihan hanya dapat dilakukan oleh akun Admin Firebase.', 'error'); return;
                 }
-                const confirmed = window.confirm('PERINGATAN: Pemulihan akan MENGGANTI seluruh isi database Firebase dengan isi file backup. Sistem akan mengunduh backup kondisi database saat ini terlebih dahulu. Lanjutkan?');
+                const confirmed = window.confirm('PERINGATAN: Pemulihan akan mengganti node data RekapToll yang dikelola aplikasi sesuai file backup. Node eksternal yang tidak dikelola aplikasi tidak diubah. Sistem akan mengunduh safety backup terlebih dahulu. Lanjutkan?');
                 if (!confirmed) return;
                 setBackupBusy(true);
                 try {
                     const currentData = await readFirebaseRootForBackup();
                     const safetyBackup = {
                         format: 'rekaptoll-firebase-backup', version: 1, projectId: firebaseProjectId,
-                        createdAt: new Date().toISOString(), scope: 'complete-realtime-database-root',
+                        createdAt: new Date().toISOString(), scope: 'pre-restore-database-snapshot',
                         data: currentData
                     };
                     downloadJsonFile(safetyBackup, `rekaptoll-pre-restore-safety-${new Date().toISOString().replace(/[:.]/g, '-')}.json`);
-                    const write = await firebaseBackupRequest('', {
-                        method: 'PUT',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify(restoreFile.data)
-                    });
-                    if (!write.ok) throw new Error(`Firebase menolak pemulihan (HTTP ${write.status}).`);
-                    await write.json();
+
+                    // Jangan PUT ke root: aturan root tidak memberi hak tulis luas kepada bot.
+                    // Pulihkan node aplikasi satu per satu sesuai izin masing-masing dan pertahankan
+                    // node eksternal yang tidak dikelola aplikasi ini.
+                    const managedNodes = [
+                        'transactionsByMonth', 'cards', 'monthlyDeposits', 'monthlyDepositHistory',
+                        'pending_sessions', 'invoiceIndex', 'spjProfile', 'masterDrivers',
+                        'masterVehicles', 'transactions', 'kasbonMonthlyBalances'
+                    ];
+                    const monthlyNodes = ['transactionsByMonth', 'monthlyDepositHistory'];
+                    for (const node of managedNodes) {
+                        if (monthlyNodes.includes(node)) {
+                            const oldMonths = currentData?.[node] && typeof currentData[node] === 'object' ? currentData[node] : {};
+                            const newMonths = restoreFile.data?.[node] && typeof restoreFile.data[node] === 'object' ? restoreFile.data[node] : {};
+                            const months = [...new Set([...Object.keys(oldMonths), ...Object.keys(newMonths)])].sort();
+                            for (const month of months) {
+                                const value = Object.prototype.hasOwnProperty.call(newMonths, month) ? newMonths[month] : null;
+                                const response = await firebaseBackupRequest(`${node}/${month}`, {
+                                    method: 'PUT',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify(value)
+                                });
+                                if (!response.ok) throw new Error(`Pemulihan ${node}/${month} gagal (HTTP ${response.status}). Safety backup telah diunduh; periksa database sebelum mengulang.`);
+                                await response.json();
+                            }
+                            continue;
+                        }
+                        if (!Object.prototype.hasOwnProperty.call(currentData, node) &&
+                            !Object.prototype.hasOwnProperty.call(restoreFile.data, node)) continue;
+                        const value = Object.prototype.hasOwnProperty.call(restoreFile.data, node) ? restoreFile.data[node] : null;
+                        const response = await firebaseBackupRequest(node, {
+                            method: 'PUT',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(value)
+                        });
+                        if (!response.ok) throw new Error(`Pemulihan ${node} gagal (HTTP ${response.status}). Safety backup telah diunduh; periksa database sebelum mengulang.`);
+                        await response.json();
+                    }
                     const verifyResponse = await firebaseBackupRequest('');
                     if (!verifyResponse.ok) throw new Error(`Data ditulis, tetapi verifikasi baca gagal (HTTP ${verifyResponse.status}). Jangan ulangi pemulihan sebelum memeriksa Firebase.`);
                     const verified = await verifyResponse.json();
-                    if (stableJsonStringify(verified) !== stableJsonStringify(restoreFile.data))
-                        throw new Error('Verifikasi berbeda dari file backup. Periksa database dan file safety backup sebelum tindakan berikutnya.');
+                    for (const node of managedNodes) {
+                        const expected = Object.prototype.hasOwnProperty.call(restoreFile.data, node) ? restoreFile.data[node] : null;
+                        const actual = Object.prototype.hasOwnProperty.call(verified || {}, node) ? verified[node] : null;
+                        if (stableJsonStringify(actual) !== stableJsonStringify(expected))
+                            throw new Error(`Verifikasi pemulihan berbeda pada node ${node}. Periksa database dan file safety backup sebelum tindakan berikutnya.`);
+                    }
                     setRestoreFile(null); setRestorePreview(null);
                     await fetchCloudData(null, 'ALL');
                     showToastNotification('Pemulihan selesai dan hasilnya terverifikasi di Firebase.', 'success');
