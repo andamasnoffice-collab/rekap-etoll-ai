@@ -70,21 +70,13 @@
         if (window.rekaptollAuth.currentUser) return window.rekaptollAuth.currentUser;
         return await new Promise((resolve, reject) => {
           let unsubscribe = () => {};
-          unsubscribe = window.rekaptollAuth.onAuthStateChanged(async user => {
-            if (user) {
-              unsubscribe();
-              resolve(user);
-              return;
-            }
-            try {
-              const credential = await window.rekaptollAuth.signInAnonymously();
-              unsubscribe();
-              resolve(credential.user);
-            } catch (error) {
-              unsubscribe();
-              reject(error);
-            }
-          }, reject);
+          unsubscribe = window.rekaptollAuth.onAuthStateChanged(user => {
+            unsubscribe();
+            resolve(user || null);
+          }, error => {
+            unsubscribe();
+            reject(error);
+          });
         });
       })();
       const rekaptollNativeFetch = window.fetch.bind(window);
@@ -98,7 +90,7 @@
         const user = window.rekaptollAuth.currentUser || readyUser;
         if (!user) return new Response(JSON.stringify({ error: 'AUTH_REQUIRED' }), { status: 401, headers: { 'Content-Type': 'application/json' } });
         const token = await user.getIdToken();
-        parsed.searchParams.set('auth', token);
+        headers.set('Authorization', `Bearer ${token}`);
         const headers = new Headers(init.headers || (input instanceof Request ? input.headers : undefined));
         headers.set('Accept', 'application/json');
         return rekaptollNativeFetch(parsed.toString(), { ...init, headers });
@@ -441,7 +433,7 @@
 
             for (const model of modelNames) {
                 try {
-                    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+                    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
                     const payload = {
                         contents: [{ role: "user", parts: [{ text: userPrompt }, { inlineData: { mimeType, data: base64Data } }] }],
                         systemInstruction: { parts: [{ text: systemPrompt }] },
@@ -461,7 +453,7 @@
                         }
                     };
 
-                    const response = await fetch(apiUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+                    const response = await fetch(apiUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey }, body: JSON.stringify(payload) });
                     if (!response.ok) {
                         const errJson = await response.json().catch(() => ({}));
                         throw new Error(errJson.error?.message || `HTTP ${response.status} pada model ${model}`);
@@ -559,7 +551,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
             const readMasterFirebaseObject = async path => {
                 const token = await getMasterFirebaseToken();
                 const url = new URL('https://' + String(firebaseProjectId || '').trim() + '-default-rtdb.asia-southeast1.firebasedatabase.app/' + path + '.json');
-                url.searchParams.set('auth', token);
+                
                 const response = await fetch(url.toString(), { cache: 'no-store', headers: { 'Accept': 'application/json' } });
                 if (!response.ok) throw new Error('Firebase ' + path + ' HTTP ' + response.status);
                 const data = await response.json();
@@ -601,7 +593,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                     if (Object.keys(patch).length) {
                         const token = await getMasterFirebaseToken();
                         const url = new URL('https://' + String(firebaseProjectId).trim() + '-default-rtdb.asia-southeast1.firebasedatabase.app/cards.json');
-                        url.searchParams.set('auth', token);
+                        
                         const response = await fetch(url.toString(), {
                             method: 'PATCH',
                             cache: 'no-store',
@@ -852,7 +844,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                     if (Object.keys(patch).length) {
                         const token = await authUser.getIdToken();
                         const url = new URL('https://' + String(firebaseProjectId).trim() + '-default-rtdb.asia-southeast1.firebasedatabase.app/' + path + '.json');
-                        url.searchParams.set('auth', token);
+                        
                         const response = await fetch(url.toString(), {
                             method: 'PATCH', cache: 'no-store',
                             headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
@@ -1421,6 +1413,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
             const [isScanning, setIsScanning] = React.useState(false);
             const [duplicateWarning, setDuplicateWarning] = React.useState(false);
             const [allowDuplicateOverride, setAllowDuplicateOverride] = React.useState(false);
+            const [consentToGemini, setConsentToGemini] = React.useState(false);
             const [modalApiKey, setModalApiKey] = React.useState(userApiKey || '');
 
             const isQuotaExceeded = !modalApiKey && dailyUsage.count >= freeDailyLimit;
@@ -1461,6 +1454,11 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
 
             const handleRunOcr = async () => {
                 if (!selectedImage) return;
+
+                if (!consentToGemini) {
+                    showToastNotification('Centang persetujuan pengiriman foto ke Google Gemini sebelum menjalankan OCR.', 'error');
+                    return;
+                }
 
                 if (!modalApiKey.trim()) {
                     showToastNotification('API Key Gemini wajib diisi untuk menjalankan OCR dari browser ini.', 'error');
@@ -1555,11 +1553,18 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                                 {selectedImage ? (
                                     <div className="space-y-3">
                                         <img src={selectedImage} alt="Struk" className="max-h-48 mx-auto rounded-xl shadow-md object-contain border border-slate-800" />
+                                        <div className="text-left rounded-xl border border-amber-700/50 bg-amber-950/30 p-3 space-y-2">
+                                            <p className="text-[11px] text-amber-100">Untuk OCR, foto struk akan dikirim langsung dari browser ke Google Gemini. Google memproses gambar sesuai kebijakan layanannya. Jangan kirim foto yang memuat informasi yang tidak berhak Anda bagikan.</p>
+                                            <label className="flex items-start gap-2 text-[11px] text-slate-200">
+                                                <input type="checkbox" checked={consentToGemini} onChange={e => setConsentToGemini(e.target.checked)} className="mt-0.5" />
+                                                <span>Saya menyetujui pengiriman foto ini ke Google Gemini untuk dibaca.</span>
+                                            </label>
+                                        </div>
                                         <button 
                                             type="button" 
                                             onClick={handleRunOcr} 
-                                            disabled={isScanning}
-                                            className="w-full py-2.5 bg-brand-600 hover:bg-brand-500 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-2 shadow-md transition"
+                                            disabled={isScanning || !consentToGemini}
+                                            className="w-full py-2.5 bg-brand-600 hover:bg-brand-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold rounded-xl text-xs flex items-center justify-center gap-2 shadow-md transition"
                                         >
                                             {isScanning ? 'Membaca Struk via AI Gemini...' : 'Jalankan OCR Gemini Vision'}
                                         </button>
@@ -2616,27 +2621,14 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                         setAuthUser(null);
                         setAuthClaims({});
                         setIsAdminMode(false);
-                        try {
-                            // Sesi tamu harus selalu aktif agar Dashboard dan Tabel Transaksi
-                            // tetap dapat membaca Firebase setelah logout Admin.
-                            await window.rekaptollAuthReady;
-                            let guestUser = window.rekaptollAuth.currentUser;
-                            if (!guestUser) {
-                                const guestCredential = await window.rekaptollAuth.signInAnonymously();
-                                guestUser = guestCredential.user;
-                            }
-                            if (guestUser) {
-                                const guestToken = await guestUser.getIdTokenResult();
-                                setAuthUser(guestUser);
-                                setAuthClaims(guestToken.claims || {});
-                                setIsAdminMode(false);
-                            } else {
-                                throw new Error('Firebase tidak mengembalikan sesi tamu.');
-                            }
-                        } catch (err) {
-                            console.error('[Auth] Gagal menyiapkan sesi Firebase tamu:', err);
-                            setSyncStatus({ state: 'error', msg: 'Sesi tamu gagal dibuat. Aktifkan Anonymous sign-in di Firebase Authentication.' });
-                        }
+                        // Tidak membuat akun Firebase anonim secara otomatis. Data kartu,
+                        // transaksi, dan saldo hanya dapat dibaca oleh sesi Admin atau service bot
+                        // yang memiliki custom claim sesuai Security Rules.
+                        await window.rekaptollAuthReady;
+                        setAuthUser(null);
+                        setAuthClaims({});
+                        setIsAdminMode(false);
+                        setSyncStatus({ state: 'error', msg: 'Mode tamu aktif, tetapi data sensitif hanya tersedia setelah login Admin.' });
                         return;
                     }
                     setAuthUser(user);
@@ -2781,7 +2773,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                     // Semua REST write harus membawa token sesi Admin agar Firebase Rules
                     // dapat memverifikasi auth.token.admin.
                     const url = new URL(`https://${targetPid}-default-rtdb.asia-southeast1.firebasedatabase.app/${safePath}.json`);
-                    url.searchParams.set('auth', idToken);
+                    
                     let payload = data;
                     if (safePath === 'cards') throw new Error('Penulisan seluruh node /cards dilarang. Tulis hanya cards/{id} atau PATCH key yang berubah.');
                     else if (/^monthlyDepositHistory\/[^/]+$/.test(safePath)) payload = serializeDepositHistoryAsObject(data);
@@ -2834,7 +2826,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                     if (!token) throw new Error('Token Firebase tidak tersedia.');
                     const url = new URL(`${baseUrl}/${path}.json`);
                     if (query) new URLSearchParams(query.replace(/^\?/, '')).forEach((value, key) => url.searchParams.set(key, value));
-                    url.searchParams.set('auth', token);
+                    
                     const response = await fetch(url.toString(), {
                         cache: 'no-store',
                         headers: { 'Accept': 'application/json' }
@@ -2965,7 +2957,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                         }
                         const token = await readUser.getIdToken();
                         const snapshotUrl = new URL(`https://${firebaseProjectId}-default-rtdb.asia-southeast1.firebasedatabase.app/kasbonMonthlyBalances/${previousMonth}.json`);
-                        snapshotUrl.searchParams.set('auth', token);
+                        
                         const response = await fetch(snapshotUrl.toString(), { cache: 'no-store', headers: { 'Accept': 'application/json' } });
                         if (!response.ok) throw new Error(`Snapshot saldo bulan ${previousMonth}: HTTP ${response.status}`);
                         const snapshot = await response.json();
@@ -2998,7 +2990,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                         const token = await authUser.getIdToken();
                         const url = new URL(`https://${firebaseProjectId.trim()}-default-rtdb.asia-southeast1.firebasedatabase.app/transactionsByMonth.json`);
                         url.searchParams.set('shallow', 'true');
-                        url.searchParams.set('auth', token);
+                        
                         const response = await fetch(url.toString(), { cache: 'no-store', headers: { 'Accept': 'application/json' } });
                         if (!response.ok) throw new Error(`HTTP ${response.status}`);
                         const data = await response.json();
@@ -3110,7 +3102,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                 // /transactionsByMonth.json?shallow=true (bukan ?shallow=true.json).
                 const [nodePath, queryString = ''] = String(path || '').split('?');
                 const url = new URL(`${base}/${nodePath}.json${queryString ? `?${queryString}` : ''}`);
-                url.searchParams.set('auth', token);
+                
                 const headers = new Headers(options.headers || {});
                 headers.set('Accept', 'application/json');
                 return fetch(url.toString(), { ...options, headers, cache: 'no-store' });
@@ -3516,11 +3508,11 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                     const cardId = String(updatedCard.id || '').trim();
                     if (!token || !cardId || /[.#$\[\]\/]/.test(cardId)) throw new Error('ID kartu atau token Admin tidak valid.');
                     const url = new URL(`https://${firebaseProjectId.trim()}-default-rtdb.asia-southeast1.firebasedatabase.app/cards/${cardId}.json`);
-                    url.searchParams.set('auth', token);
+                    
                     const response = await fetch(url.toString(), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(updatedCard), cache: 'no-store' });
                     if (!response.ok) throw new Error('Firebase menyimpan kartu HTTP ' + response.status);
                     const verifyUrl = new URL(`https://${firebaseProjectId.trim()}-default-rtdb.asia-southeast1.firebasedatabase.app/cards/${cardId}.json`);
-                    verifyUrl.searchParams.set('auth', token);
+                    
                     const verifyResponse = await fetch(verifyUrl.toString(), { cache: 'no-store', headers: { 'Accept': 'application/json' } });
                     if (!verifyResponse.ok) throw new Error('Verifikasi kartu SPJ HTTP ' + verifyResponse.status);
                     const verifiedCard = await verifyResponse.json();
@@ -4844,7 +4836,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                                                         const token = await authUser.getIdToken();
                                                         if (!token) throw new Error('Token Firebase tidak tersedia. Silakan login ulang.');
                                                         const url = new URL(`https://${firebaseProjectId.trim()}-default-rtdb.asia-southeast1.firebasedatabase.app/monthlyDepositHistory/${m}.json`);
-                                                        url.searchParams.set('auth', token);
+                                                        
                                                         const response = await fetch(url.toString(), { cache: 'no-store', headers: { 'Accept': 'application/json' } });
                                                         if (!response.ok) throw new Error(`HTTP ${response.status}`);
                                                         const data = await response.json();
