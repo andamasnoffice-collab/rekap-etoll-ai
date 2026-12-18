@@ -76,9 +76,11 @@ jobs:
         run: |
           python - <<'PY'
           from pathlib import Path
+          import json
           import sys
 
           html = Path("index.html").read_text(encoding="utf-8")
+          rules = json.loads(Path("database.rules.json").read_text(encoding="utf-8")).get("rules", {})
 
           checks = {
               "master Firebase reader rejects ARRAY and returns OBJECT":
@@ -128,13 +130,13 @@ jobs:
                   and "Array.isArray(payload)" in html
                   and "semua node Firebase wajib OBJECT" in html,
 
-              "Firebase REST writes authenticate with Admin ID token":
-                  "const idToken = await authUser.getIdToken();" in html
-                  and "url.searchParams.set('auth', idToken);" in html,
+              "Firebase REST requests send ID token in Authorization header, never URL query":
+                  "headers.set('Authorization', `Bearer ${token}`);" in html
+                  and "searchParams.set('auth'," not in html,
 
               "master Firebase reads authenticate with Admin ID token":
                   "const token = await getMasterFirebaseToken();" in html
-                  and "url.searchParams.set('auth', token);" in html,
+                  and "headers.set('Authorization', `Bearer ${token}`);" in html,
 
               "transaction writes are keyed by month and transaction ID":
                   "transactionsByMonth/${monthKey}/${t.id}" in html,
@@ -164,6 +166,29 @@ jobs:
                   and "Periksa ARRAY" not in html
                   and "migrationProgress" not in html,
 
+              "Firebase root has no broad read or write grant":
+                  ".read" not in rules and ".write" not in rules,
+
+              "sensitive Firebase collections require admin or trusted bot claims":
+                  all(
+                      rules.get(node, {}).get(".read", "") in [
+                          "auth != null && (auth.token.admin === true || auth.token.bot === true)",
+                          "auth != null && (auth.token.bot === true || auth.token.admin === true)"
+                      ]
+                      for node in ["transactionsByMonth", "cards", "monthlyDeposits", "monthlyDepositHistory"]
+                  ),
+
+              "anonymous Firebase accounts are not automatically created":
+                  "signInAnonymously" not in html,
+
+              "Gemini API key is sent in a request header, not the URL":
+                  "'x-goog-api-key': apiKey" in html
+                  and "generateContent?key=" not in html,
+
+              "Gemini OCR requires explicit per-image consent":
+                  "consentToGemini" in html
+                  and "disabled={isScanning || !consentToGemini}" in html,
+
               "kasbon normal runtime reads previous monthly snapshot":
                   "kasbonMonthlyBalances/${previousMonth}" in html
                   and "loadCompleteKasbonLedger" not in html,
@@ -172,9 +197,9 @@ jobs:
                   "readJson(`monthlyDepositHistory/${month}`)" in html
                   and "const getMonthDeposit = month => (monthlyDepositHistory[month] || []).reduce" in html,
 
-              "manual deposit month selector authenticates Firebase history reads":
+              "manual deposit month selector uses authenticated Firebase fetch wrapper":
                   "monthlyDepositHistory/${m}.json`);" in html
-                  and "url.searchParams.set('auth', token);" in html,
+                  and "searchParams.set('auth'," not in html,
 
               "kasbon snapshot stores opening, deposit, spending and closing balances":
                   all(x in html for x in ["openingBalance:", "depositTotal:", "spendingTotal:", "closingBalance:"]),
