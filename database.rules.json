@@ -47,6 +47,7 @@
     "kasbonMonthlyBalances": {
       ".read": "auth != null && auth.token.admin === true",
       ".write": "auth != null && auth.token.admin === true"
-    }
+    },
+    ".read": "auth != null && auth.token.admin === true"
   }
 }
