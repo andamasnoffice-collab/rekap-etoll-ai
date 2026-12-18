@@ -185,11 +185,14 @@ jobs:
                   and "auth.token.admin === true" in rules.get("monthlyDepositHistory", {}).get(".read", ""),
 
               "all application writes are restricted to Admin or trusted bot":
-                  all(
-                      "auth.token.admin === true" in rules.get(node, {}).get(".write", "")
-                      and "auth.token.bot === true" in rules.get(node, {}).get(".write", "")
-                      for node in ["transactionsByMonth", "cards", "monthlyDeposits", "monthlyDepositHistory"]
-                  ),
+                  "auth.token.admin === true" in rules.get("transactionsByMonth", {}).get("$month", {}).get(".write", "")
+                  and "auth.token.bot === true" in rules.get("transactionsByMonth", {}).get("$month", {}).get(".write", "")
+                  and "auth.token.admin === true" in rules.get("cards", {}).get(".write", "")
+                  and "auth.token.bot === true" in rules.get("cards", {}).get(".write", "")
+                  and "auth.token.admin === true" in rules.get("monthlyDeposits", {}).get(".write", "")
+                  and "auth.token.bot === true" in rules.get("monthlyDeposits", {}).get(".write", "")
+                  and "auth.token.admin === true" in rules.get("monthlyDepositHistory", {}).get("$month", {}).get(".write", "")
+                  and "auth.token.bot === true" in rules.get("monthlyDepositHistory", {}).get("$month", {}).get(".write", ""),
 
               "anonymous Firebase accounts are not automatically created":
                   "signInAnonymously" not in html,
