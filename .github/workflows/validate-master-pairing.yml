@@ -166,8 +166,9 @@ jobs:
                   and "Periksa ARRAY" not in html
                   and "migrationProgress" not in html,
 
-              "Firebase root has no broad read or write grant":
-                  ".read" not in rules and ".write" not in rules,
+              "Firebase root read is Admin-only and root write is disabled":
+                  rules.get(".read") == "auth != null && auth.token.admin === true"
+                  and ".write" not in rules,
 
               "sensitive Firebase collections require admin or trusted bot claims":
                   all(
