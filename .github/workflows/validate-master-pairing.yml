@@ -141,11 +141,12 @@ jobs:
               "transaction writes are keyed by month and transaction ID":
                   "transactionsByMonth/${monthKey}/${t.id}" in html,
 
-              "backup and restore validate OBJECT schema and reject legacy transactions":
+              "backup and restore validate OBJECT schema and use scoped node reads":
                   "const validateFirebaseObjectSchema = data =>" in html
                   and "Root Firebase wajib OBJECT" in html
                   and "Node legacy /transactions tidak diizinkan" in html
-                  and "validateFirebaseObjectSchema(await response.json())" in html,
+                  and "const readFirebaseRootForBackup = async () =>" in html
+                  and "firebaseBackupRequest('')" not in html,
 
               "backup validates nested monthly deposit OBJECT records":
                   "['transactionsByMonth', 'monthlyDeposits', 'monthlyDepositHistory', 'kasbonMonthlyBalances'].forEach(path => {" in html,
@@ -155,9 +156,11 @@ jobs:
                   and "monthlyDepositsCurrentMonth" not in html
                   and "monthlyDeposits[" not in html,
 
-              "deposit history is serialized as OBJECT keyed by ID":
+              "deposit history is serialized as OBJECT keyed by ID and rejects Base64":
                   "const serializeDepositHistoryAsObject = rows =>" in html
-                  and "result[id] = { ...entry, id }" in html,
+                  and "result[id] = safeEntry" in html
+                  and "Base64 gambar tidak boleh disimpan ke Firebase" in html
+                  and "function sanitizeDepositHistoryEntry(entry)" in html,
 
               "ARRAY migration feature is fully absent":
                   "inspectMigration" not in html
@@ -166,21 +169,53 @@ jobs:
                   and "Periksa ARRAY" not in html
                   and "migrationProgress" not in html,
 
-              "Firebase root read is Admin-only and root write is disabled":
-                  rules.get(".read") == "auth != null && auth.token.admin === true"
-                  and ".write" not in rules,
+              "Firebase root has no broad read or write grant":
+                  ".read" not in rules and ".write" not in rules,
 
-              "sensitive Firebase collections require admin or trusted bot claims":
+              "transaction, card and deposit summary reads require Admin, Reader or bot claims":
                   all(
-                      rules.get(node, {}).get(".read", "") in [
-                          "auth != null && (auth.token.admin === true || auth.token.bot === true)",
-                          "auth != null && (auth.token.bot === true || auth.token.admin === true)"
-                      ]
+                      "auth.token.reader === true" in rules.get(node, {}).get(".read", "")
+                      and "auth.token.admin === true" in rules.get(node, {}).get(".read", "")
+                      and "auth.token.bot === true" in rules.get(node, {}).get(".read", "")
+                      for node in ["transactionsByMonth", "cards", "monthlyDeposits"]
+                  ),
+
+              "receipt history remains restricted to Admin and trusted bot":
+                  "auth.token.reader === true" not in rules.get("monthlyDepositHistory", {}).get(".read", "")
+                  and "auth.token.admin === true" in rules.get("monthlyDepositHistory", {}).get(".read", ""),
+
+              "all application writes are restricted to Admin or trusted bot":
+                  all(
+                      "auth.token.admin === true" in rules.get(node, {}).get(".write", "")
+                      and "auth.token.bot === true" in rules.get(node, {}).get(".write", "")
                       for node in ["transactionsByMonth", "cards", "monthlyDeposits", "monthlyDepositHistory"]
                   ),
 
               "anonymous Firebase accounts are not automatically created":
                   "signInAnonymously" not in html,
+
+              "email/password login requires Admin or Reader custom claims":
+                  "signInWithEmailAndPassword" in html
+                  and "claims.admin !== true && claims.reader !== true" in html
+                  and "React.useState(true);" in html,
+
+              "Reader role is read-only and Admin-only controls remain gated":
+                  "claims.admin === true" in html
+                  and "if (!isAdminMode || !authUser" in html,
+
+              "Firebase App Check SDK and token header support are present":
+                  "firebase-app-check-compat.js" in html
+                  and "REKAPTOLL_RECAPTCHA_V3_SITE_KEY" in html
+                  and "X-Firebase-AppCheck" in html,
+
+              "ordinary card displays are masked":
+                  "function maskCardNumber(val)" in html
+                  and "{maskCardNumber(tx.etollNumber)}" in html
+                  and "{maskCardNumber(transaction.etollNumber)}" in html,
+
+              "receipt upload UI stores Drive URLs instead of Base64":
+                  "URL Bukti Pengisian (Google Drive)" in html
+                  and "readAsDataURL" not in html.replace("readAsDataURL(file);", ""),
 
               "Gemini API key is sent in a request header, not the URL":
                   "'x-goog-api-key': apiKey" in html
