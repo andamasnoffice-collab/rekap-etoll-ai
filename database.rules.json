@@ -1,23 +1,21 @@
 {
   "rules": {
-    ".read": "auth != null && auth.token.admin === true",
-    ".write": "auth != null && auth.token.admin === true",
     "transactionsByMonth": {
-      ".read": "auth != null",
+      ".read": "auth != null && (auth.token.admin === true || auth.token.bot === true)",
       "$month": {
         ".write": "auth != null && (auth.token.admin === true || auth.token.bot === true)"
       }
     },
     "cards": {
-      ".read": "auth != null",
+      ".read": "auth != null && (auth.token.admin === true || auth.token.bot === true)",
       ".write": "auth != null && (auth.token.admin === true || auth.token.bot === true)"
     },
     "monthlyDeposits": {
-      ".read": "auth != null",
+      ".read": "auth != null && (auth.token.admin === true || auth.token.bot === true)",
       ".write": "auth != null && (auth.token.admin === true || auth.token.bot === true)"
     },
     "monthlyDepositHistory": {
-      ".read": "auth != null",
+      ".read": "auth != null && (auth.token.admin === true || auth.token.bot === true)",
       "$month": {
         ".write": "auth != null && (auth.token.admin === true || auth.token.bot === true)"
       }
@@ -31,15 +29,15 @@
       ".write": "auth != null && (auth.token.bot === true || auth.token.admin === true)"
     },
     "spjProfile": {
-      ".read": "auth != null",
+      ".read": "auth != null && auth.token.admin === true",
       ".write": "auth != null && auth.token.admin === true"
     },
     "masterDrivers": {
-      ".read": "auth != null",
+      ".read": "auth != null && auth.token.admin === true",
       ".write": "auth != null && auth.token.admin === true"
     },
     "masterVehicles": {
-      ".read": "auth != null",
+      ".read": "auth != null && auth.token.admin === true",
       ".write": "auth != null && auth.token.admin === true"
     },
     "transactions": {
@@ -47,8 +45,9 @@
       ".write": "auth != null && (auth.token.bot === true || auth.token.admin === true)"
     },
     "kasbonMonthlyBalances": {
-      ".read": "auth != null",
+      ".read": "auth != null && auth.token.admin === true",
       ".write": "auth != null && auth.token.admin === true"
-    }
+    },
+    ".read": "auth != null && auth.token.admin === true"
   }
 }
