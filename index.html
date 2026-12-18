@@ -4923,7 +4923,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                                                         if (!response.ok) throw new Error(`HTTP ${response.status}`);
                                                         const data = await response.json();
                                                         if (data !== null && (typeof data !== 'object' || Array.isArray(data))) throw new Error(`monthlyDepositHistory/${m} wajib OBJECT Firebase.`);
-                                                        const history = data ? Object.values(data).filter(Boolean) : [];
+                                                        const history = data ? Object.values(data).map(sanitizeDepositHistoryEntry).filter(Boolean) : [];
                                                         setMonthlyDepositHistory(prev => ({ ...prev, [m]: history }));
                                                     } catch (err) { showToastNotification('Riwayat bulan tersebut belum berhasil dimuat dari Firebase.', 'error'); }
                                                 }
