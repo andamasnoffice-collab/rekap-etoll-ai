@@ -367,6 +367,13 @@
             return digits.length <= 4 ? `•••• ${digits}` : `•••• •••• •••• ${digits.slice(-4)}`;
         }
 
+        function sanitizeDepositHistoryEntry(entry) {
+            if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
+            const { proofData, ...safeEntry } = entry;
+            const proofUrl = safeEntry.proofUrl || (typeof proofData === 'string' && /^https?:\/\//i.test(proofData) ? proofData : '');
+            return { ...safeEntry, ...(proofUrl ? { proofUrl } : {}) };
+        }
+
         function terbilangRupiah(num) {
             const angka = ["", "Satu", "Dua", "Tiga", "Empat", "Lima", "Enam", "Tujuh", "Delapan", "Sembilan", "Sepuluh", "Sebelas"];
             num = Math.floor(Math.abs(Number(num) || 0));
@@ -2745,7 +2752,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                 setDepositModalMonth(month);
                 setDepositModalValue(String(item.amount || 0));
                 setDepositModalDate(item.date || `${month}-01`);
-                setDepositProofData(item.proofUrl || (typeof item.proofData === 'string' && /^https?:\\/\\//i.test(item.proofData) ? item.proofData : ''));
+                setDepositProofData(item.proofUrl || '');
                 setDepositProofName(item.proofName || '');
                 setEditingDepositId(item.id);
             };
@@ -2768,10 +2775,10 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) throw new Error(`Data deposit indeks ${index} tidak valid.`);
                     const id = String(entry.id || '').trim();
                     if (!id || ['.', '#', '$', '[', ']', '/'].some(char => id.includes(char))) throw new Error(`ID deposit indeks ${index} tidak valid; penyimpanan OBJECT dibatalkan.`);
-                    if (typeof entry.proofData === 'string' && /^data:image\\//i.test(entry.proofData)) throw new Error('Base64 gambar tidak boleh disimpan ke Firebase. Gunakan URL Google Drive.');
+                    if (typeof entry.proofData === 'string' && /^data:image\//i.test(entry.proofData)) throw new Error('Base64 gambar tidak boleh disimpan ke Firebase. Gunakan URL Google Drive.');
                     if (Object.prototype.hasOwnProperty.call(result, id)) throw new Error(`ID deposit duplikat: ${id}`);
                     const safeEntry = { ...entry, id };
-                    if (typeof safeEntry.proofData === 'string' && /^https?:\\/\\//i.test(safeEntry.proofData)) { safeEntry.proofUrl = safeEntry.proofData; delete safeEntry.proofData; }
+                    if (typeof safeEntry.proofData === 'string' && /^https?:\/\//i.test(safeEntry.proofData)) { safeEntry.proofUrl = safeEntry.proofData; delete safeEntry.proofData; }
                     result[id] = safeEntry;
                 });
                 return result;
@@ -2947,7 +2954,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                         }
                         const data = result.value;
                         if (data !== null && (typeof data !== 'object' || Array.isArray(data))) throw new Error(`monthlyDepositHistory/${historyMonths[index]} wajib OBJECT Firebase.`);
-                        const history = data ? Object.values(data).filter(Boolean) : [];
+                        const history = data ? Object.values(data).map(sanitizeDepositHistoryEntry).filter(Boolean) : [];
                         setMonthlyDepositHistory(prev => ({ ...prev, [historyMonths[index]]: history }));
                     });
 
@@ -3166,7 +3173,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
             };
             const readFirebaseRootForBackup = async () => {
                 // Root read tidak dibuka. Backup Admin mengambil node aplikasi satu per satu.
-                const nodes = ['transactionsByMonth','cards','monthlyDeposits','monthlyDepositHistory','pending_sessions','invoiceIndex','spjProfile','masterDrivers','masterVehicles','kasbonMonthlyBalances'];
+                const nodes = ['transactionsByMonth','cards','monthlyDeposits','monthlyDepositHistory','invoiceIndex','spjProfile','masterDrivers','masterVehicles','kasbonMonthlyBalances'];
                 const result = {};
                 for (const node of nodes) {
                     const response = await firebaseBackupRequest(node);
@@ -3320,8 +3327,8 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                     // node eksternal yang tidak dikelola aplikasi ini.
                     const managedNodes = [
                         'transactionsByMonth', 'cards', 'monthlyDeposits', 'monthlyDepositHistory',
-                        'pending_sessions', 'invoiceIndex', 'spjProfile', 'masterDrivers',
-                        'masterVehicles', 'transactions', 'kasbonMonthlyBalances'
+                        'invoiceIndex', 'spjProfile', 'masterDrivers',
+                        'masterVehicles', 'kasbonMonthlyBalances'
                     ];
                     const monthlyNodes = ['transactionsByMonth', 'monthlyDepositHistory'];
                     for (const node of managedNodes) {
@@ -4961,7 +4968,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                                             <span className="text-[10px] text-slate-300">Total pengisian bulan ini</span>
                                             <strong className="text-sm text-emerald-300 font-mono">{formatRupiah((monthlyDepositHistory[depositModalMonth] || []).reduce((sum, item) => sum + (Number(item.amount) || 0), 0))}</strong>
                                         </div>
-                                        {(monthlyDepositHistory[depositModalMonth] || []).length === 0 ? <p className="text-[11px] text-slate-500">Belum ada riwayat pengisian pada bulan ini.</p> : <div className="max-h-52 overflow-y-auto space-y-2">{[...(monthlyDepositHistory[depositModalMonth] || [])].sort((a,b) => String(b.date).localeCompare(String(a.date))).map(item => <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2 text-[11px]"><div className="min-w-0"><p className="font-bold text-white">{formatDateIndo(item.date)}{String(item.id || '').startsWith('opening_') ? ' · Saldo awal' : ''}</p><p className="text-emerald-300 font-mono">{formatRupiah(item.amount)}</p>{item.proofName && <p className="text-[9px] text-slate-500 truncate">{item.proofName}</p>}</div><div className="flex items-center gap-2">{item.proofUrl || (typeof item.proofData === 'string' && /^https?:\/\//i.test(item.proofData) ? item.proofData : '') ? <a href={item.proofUrl || item.proofData} target="_blank" rel="noreferrer" className="text-blue-300 underline">Lihat JPG</a> : <span className="text-slate-500">Tanpa tautan bukti</span>}{!String(item.id || '').startsWith('opening_') && <><button type="button" onClick={() => startEditDeposit(depositModalMonth, item)} className="px-2 py-1 rounded-md bg-amber-500/15 text-amber-300 hover:bg-amber-500/30 font-bold"><i className="fa-solid fa-pen"></i> Edit</button><button type="button" onClick={() => deleteDepositEntry(depositModalMonth, item)} className="px-2 py-1 rounded-md bg-rose-500/15 text-rose-300 hover:bg-rose-500/30 font-bold"><i className="fa-solid fa-trash"></i> Hapus</button></>}</div></div>)}</div>}
+                                        {(monthlyDepositHistory[depositModalMonth] || []).length === 0 ? <p className="text-[11px] text-slate-500">Belum ada riwayat pengisian pada bulan ini.</p> : <div className="max-h-52 overflow-y-auto space-y-2">{[...(monthlyDepositHistory[depositModalMonth] || [])].sort((a,b) => String(b.date).localeCompare(String(a.date))).map(item => <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2 text-[11px]"><div className="min-w-0"><p className="font-bold text-white">{formatDateIndo(item.date)}{String(item.id || '').startsWith('opening_') ? ' · Saldo awal' : ''}</p><p className="text-emerald-300 font-mono">{formatRupiah(item.amount)}</p>{item.proofName && <p className="text-[9px] text-slate-500 truncate">{item.proofName}</p>}</div><div className="flex items-center gap-2">{item.proofUrl ? <a href={item.proofUrl} target="_blank" rel="noreferrer" className="text-blue-300 underline">Lihat JPG</a> : <span className="text-slate-500">Tanpa tautan bukti</span>}{!String(item.id || '').startsWith('opening_') && <><button type="button" onClick={() => startEditDeposit(depositModalMonth, item)} className="px-2 py-1 rounded-md bg-amber-500/15 text-amber-300 hover:bg-amber-500/30 font-bold"><i className="fa-solid fa-pen"></i> Edit</button><button type="button" onClick={() => deleteDepositEntry(depositModalMonth, item)} className="px-2 py-1 rounded-md bg-rose-500/15 text-rose-300 hover:bg-rose-500/30 font-bold"><i className="fa-solid fa-trash"></i> Hapus</button></>}</div></div>)}</div>}
                                     </div>
 
                                     <div>
