@@ -15,7 +15,7 @@
       ".write": "auth != null && (auth.token.admin === true || auth.token.bot === true)"
     },
     "monthlyDepositHistory": {
-      ".read": "auth != null && (auth.token.admin === true || auth.token.reader === true || auth.token.bot === true)",
+      ".read": "auth != null && (auth.token.admin === true || auth.token.bot === true)",
       "$month": {
         ".write": "auth != null && (auth.token.admin === true || auth.token.bot === true)"
       }
