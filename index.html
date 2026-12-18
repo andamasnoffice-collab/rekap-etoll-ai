@@ -51,6 +51,7 @@
     <!-- Firebase Authentication: token RTDB dikirim hanya ke database RekapToll -->
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-check-compat.js"></script>
     <script>
       const REKAPTOLL_FIREBASE_CONFIG = {
         apiKey: "AIzaSyA3Gtz2w1erDlP_FtTPTHOes1YZoQ56jJU",
@@ -79,6 +80,17 @@
           });
         });
       })();
+      // Isi site key reCAPTCHA v3 dari Firebase Console sebelum mengaktifkan App Check.
+      const REKAPTOLL_RECAPTCHA_V3_SITE_KEY = '';
+      window.rekaptollAppCheck = null;
+      window.rekaptollAppCheckReady = (async () => {
+        if (!REKAPTOLL_RECAPTCHA_V3_SITE_KEY) return null;
+        try {
+          window.rekaptollAppCheck = firebase.appCheck();
+          await window.rekaptollAppCheck.activate(REKAPTOLL_RECAPTCHA_V3_SITE_KEY, true);
+          return window.rekaptollAppCheck;
+        } catch (error) { console.error('[App Check] Inisialisasi gagal:', error); return null; }
+      })();
       const rekaptollNativeFetch = window.fetch.bind(window);
       window.fetch = async (input, init = {}) => {
         const rawUrl = typeof input === 'string' ? input : input.url;
@@ -90,11 +102,15 @@
         const user = window.rekaptollAuth.currentUser || readyUser;
         if (!user) return new Response(JSON.stringify({ error: 'AUTH_REQUIRED' }), { status: 401, headers: { 'Content-Type': 'application/json' } });
         const token = await user.getIdToken();
-        // Firebase ID token untuk RTDB REST memang memakai parameter auth sesuai dokumentasi resmi.
-        // Jangan memakai Authorization: Bearer untuk Firebase ID token; header itu untuk OAuth2 access token.
         parsed.searchParams.set('auth', token);
         const headers = new Headers(init.headers || (input instanceof Request ? input.headers : undefined));
         headers.set('Accept', 'application/json');
+        const appCheck = await window.rekaptollAppCheckReady;
+        if (appCheck) {
+          const appCheckToken = await appCheck.getToken();
+          if (!appCheckToken?.token) throw new Error('Token Firebase App Check tidak tersedia.');
+          headers.set('X-Firebase-AppCheck', appCheckToken.token);
+        }
         return rekaptollNativeFetch(parsed.toString(), { ...init, headers });
       };
     </script>
@@ -343,6 +359,12 @@
             if (!val) return '';
             const cleaned = val.toString().replace(/\D/g, '').slice(0, 16);
             return cleaned.replace(/(\d{4})(?=\d)/g, '$1 ').trim();
+        }
+
+        function maskCardNumber(val) {
+            const digits = String(val || '').replace(/\D/g, '');
+            if (!digits) return 'Nomor tidak tersedia';
+            return digits.length <= 4 ? `•••• ${digits}` : `•••• •••• •••• ${digits.slice(-4)}`;
         }
 
         function terbilangRupiah(num) {
@@ -1185,7 +1207,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                             </section>
                             <section className="rounded-2xl border border-slate-700 bg-slate-900/60 overflow-hidden">
                                 <div className="px-4 py-3 border-b border-slate-700 flex items-center justify-between"><div><h4 className="font-extrabold text-white text-sm"><i className="fa-solid fa-credit-card text-cyan-300 mr-2"></i>Master Kartu e-Toll</h4><p className="text-[10px] text-slate-400">Data induk kartu dan penerbit</p></div><span className="text-xs text-slate-300">{cards.length}</span></div>
-                                <div className="max-h-80 overflow-y-auto divide-y divide-slate-800">{cards.map(card => <div key={`mc-${card.id}`} className="px-3 py-2"><div className="flex items-center justify-between gap-2"><div className="min-w-0"><div className="text-xs font-mono font-bold text-white">{card.number}</div><div className="text-[10px] text-slate-400">{card.bank || 'Penerbit belum diisi'}</div></div><div className="flex shrink-0 gap-1"><button type="button" onClick={() => setEditingCard({...card})} className="px-2 py-1 rounded-lg text-[10px] font-bold text-amber-300 bg-amber-950/50 border border-amber-800">Edit</button><button type="button" onClick={() => {setPasswordInput('');setPassError('');setSecurityModal({type:'DELETE_CARD',payload:card,title:`Hapus Kartu (${card.number})`,desc:`Kartu ${card.number} akan dihapus dari master kartu.`});}} className="px-2 py-1 rounded-lg text-[10px] font-bold text-rose-300 bg-rose-950/50 border border-rose-800">Hapus</button></div></div></div>)}{!cards.length && <p className="p-4 text-xs text-slate-500">Belum ada kartu.</p>}</div>
+                                <div className="max-h-80 overflow-y-auto divide-y divide-slate-800">{cards.map(card => <div key={`mc-${card.id}`} className="px-3 py-2"><div className="flex items-center justify-between gap-2"><div className="min-w-0"><div className="text-xs font-mono font-bold text-white">{maskCardNumber(card.number)}</div><div className="text-[10px] text-slate-400">{card.bank || 'Penerbit belum diisi'}</div></div><div className="flex shrink-0 gap-1"><button type="button" onClick={() => setEditingCard({...card})} className="px-2 py-1 rounded-lg text-[10px] font-bold text-amber-300 bg-amber-950/50 border border-amber-800">Edit</button><button type="button" onClick={() => {setPasswordInput('');setPassError('');setSecurityModal({type:'DELETE_CARD',payload:card,title:`Hapus Kartu (${maskCardNumber(card.number)})`,desc:`Kartu ${maskCardNumber(card.number)} akan dihapus dari master kartu.`});}} className="px-2 py-1 rounded-lg text-[10px] font-bold text-rose-300 bg-rose-950/50 border border-rose-800">Hapus</button></div></div></div>)}{!cards.length && <p className="p-4 text-xs text-slate-500">Belum ada kartu.</p>}</div>
                             </section>
                             <section className="rounded-2xl border border-slate-700 bg-slate-900/60 overflow-hidden">
                                 <div className="px-4 py-3 border-b border-slate-700 flex items-center justify-between"><div><h4 className="font-extrabold text-white text-sm"><i className="fa-solid fa-car text-amber-300 mr-2"></i>Master Kendaraan / Nopol</h4><p className="text-[10px] text-slate-400">Data induk nomor polisi</p></div><span className="text-xs text-slate-300">{uniqueVehicles.length}</span></div>
@@ -1353,7 +1375,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                                 </div>
                                 <div className="flex justify-between items-center">
                                     <span className="text-slate-400">Nomor Kartu e-Toll:</span>
-                                    <span className="font-mono font-bold text-slate-200">{formatCardNumber(transaction.etollNumber)}</span>
+                                    <span className="font-mono font-bold text-slate-200">{maskCardNumber(transaction.etollNumber)}</span>
                                 </div>
                                 <div className="flex justify-between items-center">
                                     <span className="text-slate-400">Nomor Invoice:</span>
@@ -2575,7 +2597,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
             // Mode Admin: area sensitif hanya ditampilkan setelah password admin benar.
             // Status tidak disimpan ke localStorage agar sesi admin berakhir saat halaman di-refresh.
             const [isAdminMode, setIsAdminMode] = React.useState(false);
-            const [showAdminLogin, setShowAdminLogin] = React.useState(false);
+            const [showAdminLogin, setShowAdminLogin] = React.useState(true);
             const [showChangeAdminPassword, setShowChangeAdminPassword] = React.useState(false);
             const [currentAdminPassword, setCurrentAdminPassword] = React.useState('');
             const [newAdminPassword, setNewAdminPassword] = React.useState('');
@@ -2620,29 +2642,26 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
             React.useEffect(() => {
                 const unsubscribe = window.rekaptollAuth.onIdTokenChanged(async user => {
                     if (!user) {
-                        setAuthUser(null);
-                        setAuthClaims({});
-                        setIsAdminMode(false);
-                        // Tidak membuat akun Firebase anonim secara otomatis. Data kartu,
-                        // transaksi, dan saldo hanya dapat dibaca oleh sesi Admin atau service bot
-                        // yang memiliki custom claim sesuai Security Rules.
-                        await window.rekaptollAuthReady;
-                        setAuthUser(null);
-                        setAuthClaims({});
-                        setIsAdminMode(false);
-                        setSyncStatus({ state: 'error', msg: 'Mode tamu aktif, tetapi data sensitif hanya tersedia setelah login Admin.' });
+                        setAuthUser(null); setAuthClaims({}); setIsAdminMode(false);
+                        setTransactions([]); setCards([]); setMonthlyDepositHistory({});
+                        setShowAdminLogin(true);
+                        setSyncStatus({ state: 'error', msg: 'Login Email/Password diperlukan untuk membaca data RekapToll.' });
                         return;
                     }
-                    setAuthUser(user);
                     try {
                         const tokenResult = await user.getIdTokenResult();
                         const claims = tokenResult.claims || {};
-                        setAuthClaims(claims);
-                        setIsAdminMode(user.isAnonymous !== true && claims.admin === true);
+                        if (user.isAnonymous === true || (claims.admin !== true && claims.reader !== true)) {
+                            await window.rekaptollAuth.signOut();
+                            setAuthUser(null); setAuthClaims({}); setIsAdminMode(false); setShowAdminLogin(true);
+                            setSyncStatus({ state: 'error', msg: 'Akun tidak memiliki role Admin atau Reader.' });
+                            return;
+                        }
+                        setAuthUser(user); setAuthClaims(claims); setIsAdminMode(claims.admin === true); setShowAdminLogin(false);
                     } catch (err) {
                         console.error('[Auth] Gagal membaca custom claims:', err);
-                        setAuthClaims({});
-                        setIsAdminMode(false);
+                        setAuthUser(null); setAuthClaims({}); setIsAdminMode(false); setShowAdminLogin(true);
+                        setSyncStatus({ state: 'error', msg: 'Verifikasi role akun gagal. Silakan login ulang.' });
                     }
                 });
                 return unsubscribe;
@@ -2812,6 +2831,16 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
 
             const fetchCloudData = React.useCallback(async (pidOverride = null, monthOverride = null) => {
                 const targetPid = String(pidOverride !== null ? pidOverride : firebaseProjectId).trim();
+                const activeUser = authUser || window.rekaptollAuth.currentUser;
+                if (!activeUser || activeUser.isAnonymous === true) {
+                    setTransactions([]); setCards([]); setMonthlyDepositHistory({});
+                    setSyncStatus({ state: 'error', msg: 'Login Email/Password diperlukan sebelum data dimuat.' }); return false;
+                }
+                const activeClaims = (await activeUser.getIdTokenResult()).claims || {};
+                if (activeClaims.admin !== true && activeClaims.reader !== true) {
+                    setTransactions([]); setCards([]); setMonthlyDepositHistory({});
+                    setSyncStatus({ state: 'error', msg: 'Akun tidak memiliki role Admin atau Reader.' }); return false;
+                }
                 if (!targetPid) {
                     setSyncStatus({ state: 'idle', msg: 'Cloud Sync Non-Aktif — Project ID belum tersedia' });
                     return false;
@@ -2937,7 +2966,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                     console.error('[Firebase] Pembacaan transaksi gagal:', message);
                     return false;
                 }
-            }, [firebaseProjectId, selectedMonth, authUser]);
+            }, [firebaseProjectId, selectedMonth, authUser, authClaims]);
             // Temukan daftar bulan yang benar-benar tersedia di Firebase tanpa mengunduh isi transaksi.
             // shallow=true hanya mengambil nama node bulan, bukan seluruh record.
             // Saldo berjalan: hanya baca snapshot bulan sebelumnya, bukan seluruh transaksi historis.
@@ -3014,9 +3043,11 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
             // akan terlihat setelah tombol Segarkan atau saat aplikasi dibuka kembali.
             React.useEffect(() => {
                 const targetPid = (firebaseProjectId || '').trim();
-                if (!targetPid) return;
+                if (!targetPid || !authUser || (authClaims.admin !== true && authClaims.reader !== true)) {
+                    setTransactions([]); setCards([]); setMonthlyDepositHistory({}); return;
+                }
                 fetchCloudData(null, selectedMonth);
-            }, [firebaseProjectId, selectedMonth, fetchCloudData, authUser]);
+            }, [firebaseProjectId, selectedMonth, fetchCloudData, authUser, authClaims]);
 
             React.useEffect(() => { safeStorageSet('etoll_cards', JSON.stringify(cards)); }, [cards]);
             React.useEffect(() => { safeStorageSet('etoll_deleted_cards', JSON.stringify(deletedCardNumbers)); }, [deletedCardNumbers]);
@@ -3131,12 +3162,18 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                 return data;
             };
             const readFirebaseRootForBackup = async () => {
-                const response = await firebaseBackupRequest('');
-                if (!response.ok) {
-                    const detail = await response.text().catch(() => '');
-                    throw new Error(`Gagal membaca Firebase (HTTP ${response.status})${detail ? ': ' + detail.slice(0,160) : ''}.`);
+                // Root read tidak dibuka. Backup Admin mengambil node aplikasi satu per satu.
+                const nodes = ['transactionsByMonth','cards','monthlyDeposits','monthlyDepositHistory','pending_sessions','invoiceIndex','spjProfile','masterDrivers','masterVehicles','kasbonMonthlyBalances'];
+                const result = {};
+                for (const node of nodes) {
+                    const response = await firebaseBackupRequest(node);
+                    if (!response.ok) {
+                        const detail = await response.text().catch(() => '');
+                        throw new Error(`Gagal membaca ${node} (HTTP ${response.status})${detail ? ': ' + detail.slice(0,160) : ''}.`);
+                    }
+                    const value = await response.json(); if (value !== null) result[node] = value;
                 }
-                return validateFirebaseObjectSchema(await response.json());
+                return validateFirebaseObjectSchema(result);
             };
             
             const initializeKasbonRunningBalances = async () => {
@@ -3218,7 +3255,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                         version: 1,
                         projectId: firebaseProjectId,
                         createdAt: new Date().toISOString(),
-                        scope: 'complete-realtime-database-root',
+                        scope: 'managed-realtime-database-nodes',
                         data
                     };
                     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
@@ -3312,9 +3349,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                         if (!response.ok) throw new Error(`Pemulihan ${node} gagal (HTTP ${response.status}). Safety backup telah diunduh; periksa database sebelum mengulang.`);
                         await response.json();
                     }
-                    const verifyResponse = await firebaseBackupRequest('');
-                    if (!verifyResponse.ok) throw new Error(`Data ditulis, tetapi verifikasi baca gagal (HTTP ${verifyResponse.status}). Jangan ulangi pemulihan sebelum memeriksa Firebase.`);
-                    const verified = await verifyResponse.json();
+                    const verified = await readFirebaseRootForBackup();
                     for (const node of managedNodes) {
                         const expected = Object.prototype.hasOwnProperty.call(restoreFile.data, node) ? restoreFile.data[node] : null;
                         const actual = Object.prototype.hasOwnProperty.call(verified || {}, node) ? verified[node] : null;
@@ -3667,9 +3702,9 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                                 <span className="px-3.5 py-2 rounded-xl text-xs font-bold text-slate-300 bg-slate-800 border border-slate-700">
                                     <i className="fa-brands fa-telegram mr-1.5 text-sky-300"></i> Input transaksi melalui Bot Telegram
                                 </span>
-                                <button onClick={openAdminLogin} title={isAdminMode ? 'Keluar dari Mode Admin' : 'Masuk Mode Admin'} className={`font-bold px-3.5 py-2 rounded-xl text-xs sm:text-sm flex items-center gap-2 shadow-lg border transition ${isAdminMode ? 'bg-rose-600/90 hover:bg-rose-600 text-white border-rose-400/40 shadow-rose-900/30' : 'bg-slate-800/90 hover:bg-slate-700 text-amber-300 border-amber-500/30 shadow-slate-950/30'}`}>
-                                    <i className={`fa-solid ${isAdminMode ? 'fa-lock-open' : 'fa-user-shield'} text-xs`}></i>
-                                    <span>{isAdminMode ? 'Keluar Admin' : 'Mode Admin'}</span>
+                                <button onClick={openAdminLogin} title={authUser ? 'Keluar dari akun RekapToll' : 'Login RekapToll'} className={`font-bold px-3.5 py-2 rounded-xl text-xs sm:text-sm flex items-center gap-2 shadow-lg border transition ${authUser ? 'bg-rose-600/90 hover:bg-rose-600 text-white border-rose-400/40 shadow-rose-900/30' : 'bg-slate-800/90 hover:bg-slate-700 text-amber-300 border-amber-500/30 shadow-slate-950/30'}`}>
+                                    <i className={`fa-solid ${authUser ? 'fa-right-from-bracket' : 'fa-right-to-bracket'} text-xs`}></i>
+                                    <span>{!authUser ? 'Login' : isAdminMode ? 'Keluar Admin' : 'Keluar Reader'}</span>
                                 </button>
                                 {isAdminMode && (
                                     <button onClick={() => { setCurrentAdminPassword(''); setNewAdminPassword(''); setConfirmNewAdminPassword(''); setChangePasswordError(''); setShowChangeAdminPassword(true); }}
@@ -3715,8 +3750,8 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                                         <i className="fa-solid fa-user-shield text-amber-400 text-lg"></i>
                                     </div>
                                     <div>
-                                        <h3 className="font-black text-white text-base">Mode Admin</h3>
-                                        <p className="text-[10px] text-slate-400">Akses Rekap SPJ, Integrasi Bot, Master Data & pengaturan penting</p>
+                                        <h3 className="font-black text-white text-base">Login RekapToll</h3>
+                                        <p className="text-[10px] text-slate-400">Gunakan akun Firebase terdaftar dengan role Admin atau Reader.</p>
                                     </div>
                                 </div>
                                 <div className="space-y-2">
@@ -3725,7 +3760,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                                         type="email"
                                         value={adminEmailInput}
                                         onChange={e => { setAdminEmailInput(e.target.value); setAdminPassError(''); }}
-                                        placeholder="email admin..."
+                                        placeholder="email akun RekapToll..."
                                         className="w-full p-3 bg-slate-950 border border-slate-700 rounded-xl text-white text-sm focus:ring-2 focus:ring-amber-500"
                                         autoFocus
                                     />
@@ -3742,7 +3777,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                                     {adminPassError && <p className="text-rose-400 text-[11px] font-bold"><i className="fa-solid fa-circle-exclamation mr-1"></i>{adminPassError}</p>}
                                 </div>
                                 <div className="flex gap-2">
-                                    <button onClick={() => { setShowAdminLogin(false); setAdminPasswordInput(''); setAdminEmailInput(''); setAdminPassError(''); }} className="flex-1 py-2.5 border border-slate-700 rounded-xl text-xs font-bold text-slate-300 hover:bg-slate-800">Batal</button>
+                                    {authUser && <button onClick={() => { setShowAdminLogin(false); setAdminPasswordInput(''); setAdminEmailInput(''); setAdminPassError(''); }} className="flex-1 py-2.5 border border-slate-700 rounded-xl text-xs font-bold text-slate-300 hover:bg-slate-800">Batal</button>}
                                     <button onClick={confirmAdminLogin} className="flex-1 py-2.5 bg-amber-600 hover:bg-amber-500 text-white rounded-xl text-xs font-bold shadow-lg"><i className="fa-solid fa-unlock mr-1"></i>Masuk</button>
                                 </div>
                             </div>
@@ -4045,7 +4080,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                                                                                 {item.label}
                                                                             </h4>
                                                                             <p className="text-[10px] text-amber-300 font-mono font-bold">
-                                                                                {item.nopol || 'Belum dipasangkan'} • <span className="text-slate-400">{item.number}</span>
+                                                                                {item.nopol || 'Belum dipasangkan'} • <span className="text-slate-400">{maskCardNumber(item.number)}</span>
                                                                             </p>
                                                                         </div>
                                                                     </div>
@@ -4290,7 +4325,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                                                             {tx.merchant}
                                                         </td>
                                                         <td className="py-3.5 px-4 font-mono font-bold text-slate-200 whitespace-nowrap">
-                                                            {formatCardNumber(tx.etollNumber)}
+                                                            {maskCardNumber(tx.etollNumber)}
                                                         </td>
                                                         <td className="py-3.5 px-4 font-mono text-slate-300 whitespace-nowrap">
                                                             <span className="px-2.5 py-0.5 rounded-lg bg-indigo-950/70 font-bold border border-indigo-800/60 text-indigo-300 text-[11px]">
@@ -4430,7 +4465,7 @@ function MasterDataTab({ isAdminMode, authUser, cards, setCards, transactions, s
                                                         return (
                                                             <tr key={item.number} className="hover:bg-slate-800/40 transition">
                                                                 <td className="py-2.5 px-3 text-center font-bold text-slate-400">{idx + 1}</td>
-                                                                <td className="py-2.5 px-3 font-mono text-slate-300 font-bold whitespace-nowrap">{item.number}</td>
+                                                                <td className="py-2.5 px-3 font-mono text-slate-300 font-bold whitespace-nowrap">{maskCardNumber(item.number)}</td>
                                                                 <td className="py-2.5 px-3">
                                                                     <span className="block p-2 text-white font-medium text-xs">{item.label || <span className="text-slate-500 italic">Belum dipasangkan di Master</span>}</span>
                                                                 </td>
