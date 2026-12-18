@@ -130,13 +130,13 @@ jobs:
                   and "Array.isArray(payload)" in html
                   and "semua node Firebase wajib OBJECT" in html,
 
-              "Firebase REST requests send ID token in Authorization header, never URL query":
-                  "headers.set('Authorization', `Bearer ${token}`);" in html
-                  and "searchParams.set('auth'," not in html,
+              "Firebase RTDB REST uses the documented Firebase ID-token auth parameter":
+                  "parsed.searchParams.set('auth', token);" in html
+                  and "headers.set('Authorization', `Bearer ${token}`);" not in html,
 
-              "master Firebase reads authenticate with Admin ID token":
+              "master Firebase reads obtain an Admin ID token for the shared RTDB REST wrapper":
                   "const token = await getMasterFirebaseToken();" in html
-                  and "headers.set('Authorization', `Bearer ${token}`);" in html,
+                  and "parsed.searchParams.set('auth', token);" in html,
 
               "transaction writes are keyed by month and transaction ID":
                   "transactionsByMonth/${monthKey}/${t.id}" in html,
@@ -200,7 +200,7 @@ jobs:
 
               "manual deposit month selector uses authenticated Firebase fetch wrapper":
                   "monthlyDepositHistory/${m}.json`);" in html
-                  and "searchParams.set('auth'," not in html,
+                  and "parsed.searchParams.set('auth', token);" in html,
 
               "kasbon snapshot stores opening, deposit, spending and closing balances":
                   all(x in html for x in ["openingBalance:", "depositTotal:", "spendingTotal:", "closingBalance:"]),
